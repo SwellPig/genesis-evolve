@@ -1,0 +1,1292 @@
+import {
+  BUILDING_ORDER,
+  BUILDINGS,
+  remapCostForSpecies,
+} from '../data/buildings'
+import { EVOLUTION_UPGRADES } from '../data/evolution'
+import { GOVERNMENTS } from '../data/governments'
+import { JOB_ORDER } from '../data/jobs'
+import {
+  ALL_RESOURCE_IDS,
+  CRAFT_RESOURCE_IDS,
+  isResourceDisabledForSpecies,
+  RESOURCES,
+} from '../data/resources'
+import { TECHS } from '../data/tech'
+import { getActiveTraits, hasChallenge } from './state'
+import type {
+  BreakdownItem,
+  BuildingId,
+  CostCheck,
+  CostItemCheck,
+  CraftResourceId,
+  DerivedSnapshot,
+  EraId,
+  EvolutionUpgradeId,
+  GameState,
+  JobId,
+  MoraleDerived,
+  PowerDerived,
+  RawResourceId,
+  ResourceCost,
+  ResourceDerived,
+  ResourceId,
+  TechId,
+  TraitId,
+} from './types'
+
+export const PLASMID_SOFTCAP = 250
+export const CRAFT_CYCLE_SECONDS = 8 // Artisans produce smoothly per second based on craft cycle
+
+export function computePlasmidBonus(state: GameState): number {
+  const p = state.meta.plasmids
+  if (p <= 0) return 0
+  if (p <= PLASMID_SOFTCAP) {
+    return (p / PLASMID_SOFTCAP) * 0.5 // up to +50% linearly
+  }
+  // Diminishing returns past softcap
+  return 0.5 + Math.log10(p / PLASMID_SOFTCAP) * 0.45
+}
+
+export function computeMasteryPercent(state: GameState): number {
+  if (!state.meta.crispr.unlocked_mastery) return 0
+  let totalStars = 0
+  for (const rank of Object.values(state.meta.achievements)) {
+    if (rank && rank > 0) {
+      // rank 1 = 0★ (worth 0.5 base star), rank 2 = 1★ (1), ..., rank 5 = 4★ (4)
+      totalStars += rank === 1 ? 0.5 : rank - 1
+    }
+  }
+  return totalStars * 1.25 // +1.25% per star
+}
+
+export function computeEra(state: GameState): EraId {
+  if (state.run.stage === 'primordial') return 'primordial'
+  const t = state.run.techs
+  if (t.uranium_mining || t.nuclear_fission || t.genetics || t.mad_protocol) return 'atomic'
+  if (t.oil_drilling || t.wardenclyffe_tech || t.factories || t.urbanization) return 'modern'
+  if (t.coal_mining || t.steel_smelting || t.industrialization || t.electricity) return 'industrial'
+  if (t.metallurgy || t.diplomacy || t.universities || t.theology) return 'iron'
+  if (t.mining || t.foundry_tech || t.trade || t.theatre) return 'bronze'
+  return 'tribal'
+}
+
+export function getCostCreepReduction(state: GameState, activeTraits: TraitId[]): number {
+  let red = 0
+  if (activeTraits.includes('creative')) red += 0.005
+  if (state.meta.crispr.creep_1) red += 0.01
+  if (state.meta.crispr.creep_2) red += 0.01
+  if (state.meta.crispr.creep_3) red += 0.01
+  if (hasChallenge(state, 'junk_gene')) red -= 0.01
+  return red
+}
+
+export function getBuildingCost(
+  state: GameState,
+  buildingId: BuildingId,
+  countOffset = 0
+): ResourceCost {
+  const def = BUILDINGS[buildingId]
+  const activeTraits = getActiveTraits(state)
+  const creepRed = getCostCreepReduction(state, activeTraits)
+  const effCreep = Math.max(1.05, def.creep - creepRed)
+  const count = (state.run.buildings[buildingId] ?? 0) + countOffset
+  const scale = Math.pow(effCreep, count)
+  const remapped = remapCostForSpecies(def.baseCost, state.run.species)
+
+  const result: ResourceCost = {}
+  for (const [k, v] of Object.entries(remapped) as [ResourceId, number][]) {
+    if (v > 0) {
+      result[k] = Math.max(1, Math.round(v * scale))
+    }
+  }
+  return result
+}
+
+export function getEvolutionCost(
+  state: GameState,
+  upgradeId: EvolutionUpgradeId
+): ResourceCost {
+  const def = EVOLUTION_UPGRADES[upgradeId]
+  const count = state.run.evolution[upgradeId] ?? 0
+  const scale = def.repeatable && def.creep ? Math.pow(def.creep, count) : 1
+  const out: ResourceCost = {}
+  for (const [k, v] of Object.entries(def.baseCost) as [ResourceId, number][]) {
+    if (v > 0) {
+      out[k] = Math.max(1, Math.round(v * scale))
+    }
+  }
+  return out
+}
+
+export function getTechCost(state: GameState, techId: TechId): ResourceCost {
+  const def = TECHS[techId]
+  return remapCostForSpecies(def.cost, state.run.species)
+}
+
+export function getCrateCost(state: GameState): ResourceCost {
+  const owned = state.run.cratesOwned
+  const scale = Math.pow(1.07, owned)
+  const base: ResourceCost =
+    state.run.species === 'dryad'
+      ? { stone: 130, brick: 3 }
+      : { plywood: 4, lumber: 40 }
+  const out: ResourceCost = {}
+  for (const [k, v] of Object.entries(base) as [ResourceId, number][]) {
+    out[k] = Math.max(1, Math.round(v * scale))
+  }
+  return out
+}
+
+export function getContainerCost(state: GameState): ResourceCost {
+  const owned = state.run.containersOwned
+  const scale = Math.pow(1.08, owned)
+  return {
+    steel: Math.max(1, Math.round(65 * scale)),
+    wrought_iron: Math.max(1, Math.round(4 * scale)),
+  }
+}
+
+export function getBuildingPowerDraw(state: GameState, id: BuildingId): number {
+  const raw = BUILDINGS[id].powerDraw ?? 0
+  if (raw <= 0) return 0
+  if (state.meta.crispr.efficiency_grid) {
+    return Math.round(raw * 0.8 * 10) / 10
+  }
+  return raw
+}
+
+export function computePowerGrid(state: GameState): PowerDerived {
+  const b = state.run.buildings
+  const res = state.run.resources
+  const weather = state.run.calendar.weather
+
+  let generated = 0
+  const poweredCounts: Partial<Record<BuildingId, number>> = {}
+  const brownoutBuildings: BuildingId[] = []
+
+  // Windmills (fuel-free)
+  const windmills = Math.max(0, (b.windmill ?? 0) - (state.run.buildingPoweredOff.windmill ?? 0))
+  const windPer = weather === 'windy' ? 3 : 2
+  generated += windmills * windPer
+  poweredCounts.windmill = windmills
+
+  // Coal power plants
+  const coalPlants = Math.max(0, (b.coal_power ?? 0) - (state.run.buildingPoweredOff.coal_power ?? 0))
+  const activeCoalPlants = res.coal > 0.05 ? coalPlants : 0
+  generated += activeCoalPlants * (BUILDINGS.coal_power.powerGen ?? 6)
+  poweredCounts.coal_power = activeCoalPlants
+  if (coalPlants > activeCoalPlants) brownoutBuildings.push('coal_power')
+
+  // Oil power plants
+  const oilPlants = Math.max(0, (b.oil_power ?? 0) - (state.run.buildingPoweredOff.oil_power ?? 0))
+  const activeOilPlants = res.oil > 0.05 ? oilPlants : 0
+  generated += activeOilPlants * (BUILDINGS.oil_power.powerGen ?? 9)
+  poweredCounts.oil_power = activeOilPlants
+  if (oilPlants > activeOilPlants) brownoutBuildings.push('oil_power')
+
+  // Fission reactors
+  const fission = Math.max(0, (b.fission_reactor ?? 0) - (state.run.buildingPoweredOff.fission_reactor ?? 0))
+  const activeFission = res.uranium > 0.01 ? fission : 0
+  generated += activeFission * (BUILDINGS.fission_reactor.powerGen ?? 18)
+  poweredCounts.fission_reactor = activeFission
+  if (fission > activeFission) brownoutBuildings.push('fission_reactor')
+
+  // Distribute power to consumers sorted by priority
+  const consumers = BUILDING_ORDER.filter((id) => (BUILDINGS[id].powerDraw ?? 0) > 0).sort(
+    (a, c) => (BUILDINGS[a].powerPriority ?? 5) - (BUILDINGS[c].powerPriority ?? 5)
+  )
+
+  let remaining = generated
+  let consumed = 0
+
+  for (const id of consumers) {
+    const owned = b[id] ?? 0
+    const turnedOff = Math.min(owned, state.run.buildingPoweredOff[id] ?? 0)
+    const desired = Math.max(0, owned - turnedOff)
+    if (desired === 0) {
+      poweredCounts[id] = 0
+      continue
+    }
+    const drawEach = getBuildingPowerDraw(state, id)
+    const canPower = Math.min(desired, Math.floor((remaining + 1e-9) / drawEach))
+    poweredCounts[id] = canPower
+    remaining -= canPower * drawEach
+    consumed += desired * drawEach
+    if (canPower < desired) {
+      brownoutBuildings.push(id)
+    }
+  }
+
+  return {
+    generated: Math.round(generated * 10) / 10,
+    consumed: Math.round(consumed * 10) / 10,
+    net: Math.round((generated - consumed) * 10) / 10,
+    poweredCounts,
+    brownoutBuildings,
+  }
+}
+
+export function isResourceUnlocked(state: GameState, resId: ResourceId): boolean {
+  if (isResourceDisabledForSpecies(resId, state.run.species)) return false
+  if (state.run.stage === 'primordial') {
+    return resId === 'rna' || resId === 'dna'
+  }
+  if (resId === 'rna' || resId === 'dna') return false
+
+  const t = state.run.techs
+  const b = state.run.buildings
+  const cur = state.run.resources[resId] ?? 0
+
+  switch (resId) {
+    case 'food':
+    case 'stone':
+    case 'knowledge':
+      return true
+    case 'lumber':
+      return state.run.species !== 'dryad'
+    case 'money':
+      return Boolean(t.currency) || cur > 0
+    case 'copper':
+    case 'iron':
+      return Boolean(t.mining) || (b.mine ?? 0) > 0 || cur > 0
+    case 'cement':
+      return state.run.species !== 'avian' && (Boolean(t.cement_tech) || cur > 0)
+    case 'coal':
+      return Boolean(t.coal_mining) || cur > 0
+    case 'steel':
+      return Boolean(t.steel_smelting) || cur > 0
+    case 'aluminium':
+      return Boolean(t.metal_refining) || cur > 0
+    case 'titanium':
+      return Boolean(t.steel_smelting) || Boolean(t.factories) || cur > 0
+    case 'oil':
+      return Boolean(t.oil_drilling) || cur > 0
+    case 'uranium':
+      return Boolean(t.uranium_mining) || cur > 0
+    case 'plywood':
+      return state.run.species !== 'dryad' && (Boolean(t.foundry_tech) || cur > 0)
+    case 'brick':
+    case 'wrought_iron':
+      return Boolean(t.foundry_tech) || cur > 0
+    case 'sheet_metal':
+      return Boolean(t.metal_refining) || cur > 0
+    default:
+      return false
+  }
+}
+
+export function computeCraftBatchSize(
+  state: GameState,
+  activeTraits: TraitId[]
+): Record<CraftResourceId, number> {
+  const foundries = state.run.buildings.foundry ?? 0
+  const gov = GOVERNMENTS[state.run.government]
+  let mul = 1 + foundries * 0.1 + gov.craftMod
+  if (state.meta.crispr.artificer) mul *= 1.25
+  if (state.run.techs.masonry) mul *= 1.15
+
+  const out = {} as Record<CraftResourceId, number>
+  for (const cid of CRAFT_RESOURCE_IDS) {
+    let specific = mul
+    if (cid === 'brick' && state.run.species === 'avian' && state.run.techs.cement_tech) {
+      specific *= 1.35
+    }
+    if (cid === 'brick' && activeTraits.includes('clay_crafter')) {
+      specific *= 1.2
+    }
+    out[cid] = Math.max(1, Math.round(specific * 10) / 10)
+  }
+  return out
+}
+
+export function computeJobMax(state: GameState): Record<JobId, number> {
+  const b = state.run.buildings
+  const t = state.run.techs
+  const species = state.run.species
+  const unlimited = 9999
+
+  return {
+    unemployed: unlimited,
+    farmer: species === 'feline' || species === 'mycelian' ? 0 : (b.farm ?? 0) * 2 + 2,
+    lumberjack: species === 'dryad' ? 0 : unlimited,
+    quarry_worker: unlimited,
+    miner: (b.mine ?? 0) * 2,
+    coal_miner: (b.coal_mine ?? 0) * 2,
+    cement_worker: species === 'avian' ? 0 : (b.cement_plant ?? 0) * 2,
+    artisan: (b.foundry ?? 0) * 2,
+    banker: b.bank ?? 0,
+    entertainer: b.amphitheatre ?? 0,
+    professor: (b.university ?? 0) * 1 + ((b.library ?? 0) >= 2 ? 1 : 0),
+    scientist: t.industrialization ? (b.university ?? 0) * 1 + (b.wardenclyffe ?? 0) * 1 : 0,
+    priest: t.theology ? b.temple ?? 0 : 0,
+  }
+}
+
+export function computeMadReward(state: GameState): number {
+  const pop = state.run.population
+  const aliveSoldiers = Math.max(0, state.run.military.soldiers - state.run.military.wounded)
+  const knowledgeFactor = Math.sqrt(Math.max(0, state.run.totalKnowledgeSpent) / 18)
+  const base = Math.floor(pop * 0.9 + aliveSoldiers * 0.8 + knowledgeFactor)
+  const challengeMul = 1 + state.run.activeChallenges.length * 0.15
+  const firstSpeciesBonus =
+    state.run.species && !state.meta.discoveredSpecies.includes(state.run.species) ? 1.15 : 1
+  return Math.max(25, Math.floor(base * challengeMul * firstSpeciesBonus))
+}
+
+export function computeDerived(state: GameState): DerivedSnapshot {
+  const run = state.run
+  const b = run.buildings
+  const t = run.techs
+  const activeTraits = getActiveTraits(state)
+  const gov = GOVERNMENTS[run.government]
+  const era = computeEra(state)
+  const power = computePowerGrid(state)
+
+  // Prestige & global multipliers
+  const rawPlasmidBonus = computePlasmidBonus(state)
+  const plasmidProdBonus = hasChallenge(state, 'no_plasmid_boost') ? 0 : rawPlasmidBonus
+  const masteryPercent = computeMasteryPercent(state)
+  const costCreepReduction = getCostCreepReduction(state, activeTraits)
+
+  // Faith bonus
+  const rawFaith = (b.temple ?? 0) * 0.03 + (run.jobs.priest ?? 0) * 0.025
+  const faithBonus = rawFaith * (1 + gov.faithMod)
+
+  // Pop cap & soldiers cap
+  const activeApartments = power.poweredCounts.apartment ?? 0
+  let popCap =
+    2 +
+    (b.basic_housing ?? 0) * (BUILDINGS.basic_housing.popCap ?? 2) +
+    (b.cottage ?? 0) * (BUILDINGS.cottage.popCap ?? 3) +
+    activeApartments * (BUILDINGS.apartment.popCap ?? 6)
+  if (run.stage === 'primordial') popCap = 0
+
+  const maxSoldiers = (b.barracks ?? 0) * (BUILDINGS.barracks.soldierCap ?? 3)
+
+  // Army rating
+  const aliveSoldiers = Math.max(0, run.military.soldiers - run.military.wounded)
+  let armyMult = 1 + gov.armyMod
+  if (activeTraits.includes('claws')) armyMult += 0.25
+  if (t.military_drills) armyMult += 0.2
+  if (t.fanaticism && !run.inheritedTrait) armyMult += 0.12
+  armyMult += (b.boot_camp ?? 0) * 0.08
+  const armyRating = Math.max(0, Math.round(aliveSoldiers * 10 * Math.max(0.25, armyMult)))
+
+  // Morale calculation
+  const moraleBreakdown: BreakdownItem[] = [
+    { label: { zh: '基础士气', en: 'Base Morale' }, value: 100, kind: 'base' },
+  ]
+  let moraleCap = 110 + (b.amphitheatre ?? 0) * 4 + (power.poweredCounts.casino ?? 0) * 6
+  if (t.broadcasting) moraleCap += 12
+
+  let moraleVal = 100
+  const taxDelta = (20 - run.taxRate) * 1.15
+  if (Math.abs(taxDelta) > 0.01) {
+    moraleVal += taxDelta
+    moraleBreakdown.push({
+      label: { zh: `税率 (${run.taxRate}%)`, en: `Tax Rate (${run.taxRate}%)` },
+      value: taxDelta,
+      kind: 'add',
+    })
+  }
+  const ampMorale = (b.amphitheatre ?? 0) * 4
+  if (ampMorale > 0) {
+    moraleVal += ampMorale
+    moraleBreakdown.push({
+      label: { zh: '露天剧场', en: 'Amphitheatres' },
+      value: ampMorale,
+      kind: 'add',
+    })
+  }
+  const casinoMorale = (power.poweredCounts.casino ?? 0) * 6
+  if (casinoMorale > 0) {
+    moraleVal += casinoMorale
+    moraleBreakdown.push({
+      label: { zh: '娱乐城', en: 'Casinos' },
+      value: casinoMorale,
+      kind: 'add',
+    })
+  }
+  const entertainerEach = run.government === 'democracy' ? 5 : 3.5
+  const entMorale = (run.jobs.entertainer ?? 0) * entertainerEach
+  if (entMorale > 0) {
+    moraleVal += entMorale
+    moraleBreakdown.push({
+      label: { zh: '艺人演出', en: 'Entertainers' },
+      value: entMorale,
+      kind: 'add',
+    })
+  }
+  if (t.broadcasting) {
+    moraleVal += 12
+    moraleBreakdown.push({
+      label: { zh: '大众广播电视', en: 'Broadcasting' },
+      value: 12,
+      kind: 'add',
+    })
+  }
+  if (gov.moraleMod !== 0) {
+    moraleVal += gov.moraleMod
+    moraleBreakdown.push({
+      label: { zh: `政体：${gov.name.zh}`, en: `Gov: ${gov.name.en}` },
+      value: gov.moraleMod,
+      kind: 'add',
+    })
+  }
+  if (run.stage === 'civilization' && run.resources.food <= 0.01 && run.population > 0) {
+    moraleVal -= 35
+    moraleBreakdown.push({
+      label: { zh: '饥荒恐慌', en: 'Famine Penalty' },
+      value: -35,
+      kind: 'add',
+    })
+  }
+  const clampedMorale = Math.max(30, Math.min(moraleCap, moraleVal))
+  const morale: MoraleDerived = {
+    current: Math.round(clampedMorale),
+    cap: moraleCap,
+    productionMultiplier: clampedMorale / 100,
+    breakdown: moraleBreakdown,
+  }
+
+  // Weather + Trait global modifier
+  let weatherTraitMod = 1
+  const season = run.calendar.season
+  const weather = run.calendar.weather
+  if (activeTraits.includes('heat_lazy') && (season === 'summer' || weather === 'heatwave')) {
+    weatherTraitMod *= 0.9
+  }
+  if (activeTraits.includes('photosynthetic')) {
+    if (weather === 'sunny') weatherTraitMod *= 1.15
+    if (season === 'winter') weatherTraitMod *= 0.9
+  }
+  if (activeTraits.includes('photophobic')) {
+    if (weather === 'rainy' || weather === 'cloudy') weatherTraitMod *= 1.12
+    if (weather === 'sunny') weatherTraitMod *= 0.94
+  }
+  if (activeTraits.includes('windborne') && weather === 'windy') {
+    weatherTraitMod *= 1.18
+  }
+  if (activeTraits.includes('asbestos_scales') && weather === 'heatwave') {
+    weatherTraitMod *= 1.1
+  }
+  if (activeTraits.includes('cold_blooded') && (season === 'winter' || weather === 'blizzard')) {
+    weatherTraitMod *= 0.84
+  }
+
+  // Global production multiplier
+  let globalMultiplier =
+    morale.productionMultiplier *
+    (1 + faithBonus) *
+    (1 + plasmidProdBonus) *
+    (1 + masteryPercent / 100) *
+    (1 + gov.prodMod) *
+    weatherTraitMod
+
+  if (t.fanaticism && !run.inheritedTrait) {
+    globalMultiplier *= 1.08
+  }
+  if (run.activeEventBuff && run.activeEventBuff.target === 'all') {
+    globalMultiplier *= run.activeEventBuff.multiplier
+  }
+
+  // Trade routes
+  const maxTradeRoutes =
+    (b.trade_post ?? 0) * 2 +
+    (b.wharf ?? 0) * 3 +
+    (t.trade_routes && state.meta.crispr.trade_federation ? 3 : 0)
+  const usedTradeRoutes = run.tradeRoutes.reduce((acc, r) => acc + r.count, 0)
+
+  // Crates & Containers
+  const usedCrates = Object.values(run.crateAlloc).reduce((a, v) => a + (v ?? 0), 0)
+  const usedContainers = Object.values(run.containerAlloc).reduce((a, v) => a + (v ?? 0), 0)
+  const totalCrates = run.cratesOwned + (b.storage_yard ?? 0) * 4
+  const totalContainers = run.containersOwned + (b.warehouse ?? 0) * 3
+  const freeCrates = Math.max(0, totalCrates - usedCrates)
+  const freeContainers = Math.max(0, totalContainers - usedContainers)
+  const crateBonusMult = 1 + (b.storage_yard ?? 0) * 0.1
+  const containerBonusMult = 1 + (b.warehouse ?? 0) * 0.12
+
+  // Storage cap multiplier (Spatial Reasoning + Hollow Bones)
+  let storageMult = 1
+  if (state.meta.crispr.spatial_reasoning) {
+    storageMult *= 1 + rawPlasmidBonus * 1.1
+  }
+  if (activeTraits.includes('hollow_bones')) {
+    storageMult *= 0.9
+  }
+
+  // Compute caps for all resources
+  const caps = {} as Record<ResourceId, number>
+  for (const id of ALL_RESOURCE_IDS) {
+    const def = RESOURCES[id]
+    if (def.group === 'craft') {
+      caps[id] = Infinity
+      continue
+    }
+    if (id === 'rna') {
+      caps[id] =
+        def.baseCap +
+        (run.evolution.membrane ?? 0) * 50 +
+        (run.evolution.multicellular ? 60 : 0)
+      continue
+    }
+    if (id === 'dna') {
+      caps[id] =
+        def.baseCap +
+        (run.evolution.membrane ?? 0) * 12 +
+        (run.evolution.nucleus ?? 0) * 35 +
+        (run.evolution.multicellular ? 60 : 0)
+      continue
+    }
+
+    let cap = def.baseCap
+    for (const bid of BUILDING_ORDER) {
+      const bdef = BUILDINGS[bid]
+      const count = b[bid] ?? 0
+      if (count > 0 && bdef.storage) {
+        const add = bdef.storage[id as RawResourceId]
+        if (add) {
+          // Powered science/casino buildings still grant full storage when built except Wardenclyffe/Biolab give full cap
+          cap += add * count
+        }
+      }
+    }
+    const allocCrates = run.crateAlloc[id as RawResourceId] ?? 0
+    const allocConts = run.containerAlloc[id as RawResourceId] ?? 0
+    if (allocCrates > 0 && def.crateBonus) {
+      cap += allocCrates * def.crateBonus * crateBonusMult
+    }
+    if (allocConts > 0 && def.containerBonus) {
+      cap += allocConts * def.containerBonus * containerBonusMult
+    }
+
+    // Apply storageMult to non-knowledge or all raw resources (Spatial reasoning boosts everything!)
+    caps[id] = Math.round(cap * storageMult)
+  }
+
+  // Build resource rates and breakdowns
+  const resDerived = {} as Record<ResourceId, ResourceDerived>
+
+  const makeDerived = (
+    id: ResourceId,
+    grossIncome: number,
+    grossConsume: number,
+    breakdown: BreakdownItem[]
+  ): ResourceDerived => {
+    const disabled = isResourceDisabledForSpecies(id, run.species)
+    const unlocked = isResourceUnlocked(state, id)
+    const cap = caps[id]
+    const rate = disabled || !unlocked ? 0 : grossIncome - grossConsume
+    const cur = run.resources[id] ?? 0
+
+    let timeToCapSeconds: number | null = null
+    if (Number.isFinite(cap) && rate > 0.0001 && cur < cap) {
+      timeToCapSeconds = (cap - cur) / rate
+    }
+    let timeToEmptySeconds: number | null = null
+    if (rate < -0.0001 && cur > 0) {
+      timeToEmptySeconds = cur / Math.abs(rate)
+    }
+
+    return {
+      id,
+      unlocked,
+      disabled,
+      cap,
+      rate,
+      grossIncome,
+      grossConsume,
+      breakdown,
+      timeToCapSeconds,
+      timeToEmptySeconds,
+    }
+  }
+
+  // --- Stage 0: Primordial RNA & DNA ---
+  let primMult = 1
+  if (run.evolution.eukaryotic) primMult *= 1.35
+  if (run.evolution.mitosis) primMult *= 1.5
+  if (run.evolution.multicellular) primMult *= 1.4
+  if (state.meta.crispr.rapid_genesis) primMult *= 2.0
+
+  const orgCount = run.evolution.organelles ?? 0
+  const nucCount = run.evolution.nucleus ?? 0
+  const rnaGen = orgCount * 2.4 * primMult
+  const nucCanRun = nucCount > 0 && (run.resources.rna > 0.1 || rnaGen > 0.1)
+  const rnaConsumeByNuc = nucCanRun ? nucCount * 1.5 * primMult : 0
+  const dnaGen = nucCanRun ? nucCount * 1.1 * primMult : 0
+
+  const rnaBd: BreakdownItem[] = []
+  if (orgCount > 0) {
+    rnaBd.push({ label: { zh: `细胞器 ×${orgCount}`, en: `Organelles ×${orgCount}` }, value: rnaGen, kind: 'base' })
+  }
+  if (rnaConsumeByNuc > 0) {
+    rnaBd.push({ label: { zh: `细胞核转录 ×${nucCount}`, en: `Nucleus ×${nucCount}` }, value: -rnaConsumeByNuc, kind: 'consume' })
+  }
+  resDerived.rna = makeDerived('rna', rnaGen, rnaConsumeByNuc, rnaBd)
+
+  const dnaBd: BreakdownItem[] = []
+  if (dnaGen > 0) {
+    dnaBd.push({ label: { zh: `细胞核转录 ×${nucCount}`, en: `Nucleus ×${nucCount}` }, value: dnaGen, kind: 'base' })
+  }
+  resDerived.dna = makeDerived('dna', dnaGen, 0, dnaBd)
+
+  // --- Stage 1-3: Civilization Resources ---
+  const tradeEfficiency =
+    (1 + (b.wharf ?? 0) * 0.1) * (activeTraits.includes('windborne') ? 1.2 : 1)
+
+  // Pre-compute trade route flows per resource
+  const tradeIn: Partial<Record<RawResourceId, number>> = {}
+  const tradeOut: Partial<Record<RawResourceId, number>> = {}
+  let tradeMoneyNet = 0
+  for (const route of run.tradeRoutes) {
+    if (route.count <= 0) continue
+    if (isResourceDisabledForSpecies(route.resource, run.species)) continue
+    const rdef = RESOURCES[route.resource]
+    const price = run.marketPrices[route.resource] ?? rdef.basePrice ?? 5
+    const baseVol = Math.max(0.25, 4.5 / Math.sqrt(price))
+    const vol = baseVol * route.count * tradeEfficiency
+    if (route.direction === 'buy') {
+      tradeIn[route.resource] = (tradeIn[route.resource] ?? 0) + vol
+      tradeMoneyNet -= vol * price * 1.08
+    } else {
+      tradeOut[route.resource] = (tradeOut[route.resource] ?? 0) + vol
+      tradeMoneyNet += vol * price * 0.85
+    }
+  }
+
+  // Smelter active check
+  const smelterCount = b.smelter ?? 0
+  const fuelFree = activeTraits.includes('forge_breath')
+  let smelterFuelType = run.smelter.fuel
+  if (run.species === 'dryad' && smelterFuelType === 'lumber') {
+    smelterFuelType = 'coal'
+  }
+  let smelterCanRun = smelterCount > 0
+  let smelterFuelDraw = 0
+  if (smelterCount > 0 && !fuelFree) {
+    const perUnit = smelterFuelType === 'lumber' ? 1.8 : smelterFuelType === 'coal' ? 0.4 : 0.25
+    smelterFuelDraw = smelterCount * perUnit
+    if ((run.resources[smelterFuelType] ?? 0) <= 0.05) {
+      smelterCanRun = false
+    }
+  }
+  const ironShare = t.steel_smelting ? run.smelter.ironRatio / 100 : 1
+  const steelShare = t.steel_smelting ? 1 - ironShare : 0
+  const smelterIndMult =
+    (t.industrialization ? 1.15 : 1) * (activeTraits.includes('toxic_resilient') ? 1.25 : 1)
+  const canSmeltSteel =
+    smelterCanRun &&
+    steelShare > 0 &&
+    (run.resources.iron > 0.1) &&
+    (fuelFree || run.resources.coal > 0.1)
+
+  // Active powered industrial buildings
+  const activeSawmills = power.poweredCounts.sawmill ?? 0
+  const activeCementPlants = power.poweredCounts.cement_plant ?? 0
+  const activeRefineries = power.poweredCounts.metal_refinery ?? 0
+  const activeOilDerricks = power.poweredCounts.oil_derrick ?? 0
+  const activeUraniumMines = power.poweredCounts.uranium_mine ?? 0
+  const activeFactories = power.poweredCounts.factory ?? 0
+  const activeWardenclyffes = power.poweredCounts.wardenclyffe ?? 0
+  const activeBiolabs = power.poweredCounts.biolab ?? 0
+  const activeCasinos = power.poweredCounts.casino ?? 0
+  const activeCoalPower = power.poweredCounts.coal_power ?? 0
+  const activeOilPower = power.poweredCounts.oil_power ?? 0
+  const activeFission = power.poweredCounts.fission_reactor ?? 0
+
+  // Helper to append global multiplier info to breakdown
+  const pushGlobalBd = (bd: BreakdownItem[]) => {
+    bd.push({
+      label: { zh: `士气 (${morale.current}%)`, en: `Morale (${morale.current}%)` },
+      value: morale.productionMultiplier,
+      kind: 'mul',
+    })
+    if (faithBonus > 0.001) {
+      bd.push({ label: { zh: '神殿信仰', en: 'Faith' }, value: 1 + faithBonus, kind: 'mul' })
+    }
+    if (plasmidProdBonus > 0.001) {
+      bd.push({ label: { zh: '质粒增幅', en: 'Plasmids' }, value: 1 + plasmidProdBonus, kind: 'mul' })
+    }
+    if (masteryPercent > 0.01) {
+      bd.push({ label: { zh: '成就精通', en: 'Mastery' }, value: 1 + masteryPercent / 100, kind: 'mul' })
+    }
+    if (Math.abs(weatherTraitMod - 1) > 0.005) {
+      bd.push({ label: { zh: '天气与种族特质', en: 'Weather & Traits' }, value: weatherTraitMod, kind: 'mul' })
+    }
+  }
+
+  // 1. MONEY
+  {
+    const bd: BreakdownItem[] = []
+    let inc = 0
+    let cons = 0
+    if (t.currency) {
+      let taxMult = 1 + (run.jobs.banker ?? 0) * 0.1 + gov.taxMod
+      if (t.anthropology) taxMult += 0.15
+      if (t.fanaticism && state.meta.crispr.ancestral_memory) taxMult += 0.075
+      if (run.activeEventBuff?.target === 'money') taxMult *= run.activeEventBuff.multiplier
+
+      const taxBase = run.population * (run.taxRate / 20) * 0.85 * Math.max(0.2, taxMult) * globalMultiplier
+      if (taxBase > 0) {
+        inc += taxBase
+        bd.push({ label: { zh: `公民税收 (${run.taxRate}%)`, en: `Taxes (${run.taxRate}%)` }, value: taxBase, kind: 'base' })
+      }
+      const bankerDirect = (run.jobs.banker ?? 0) * 1.4 * globalMultiplier
+      if (bankerDirect > 0) {
+        inc += bankerDirect
+        bd.push({ label: { zh: '银行金融', en: 'Bankers' }, value: bankerDirect, kind: 'add' })
+      }
+      const casinoIncome = activeCasinos * 14 * globalMultiplier
+      if (casinoIncome > 0) {
+        inc += casinoIncome
+        bd.push({ label: { zh: '娱乐城营收', en: 'Casinos' }, value: casinoIncome, kind: 'add' })
+      }
+      if (tradeMoneyNet > 0) {
+        inc += tradeMoneyNet
+        bd.push({ label: { zh: '贸易出口收入', en: 'Trade Exports' }, value: tradeMoneyNet, kind: 'add' })
+      } else if (tradeMoneyNet < 0) {
+        cons += Math.abs(tradeMoneyNet)
+        bd.push({ label: { zh: '贸易进口支出', en: 'Trade Imports' }, value: tradeMoneyNet, kind: 'consume' })
+      }
+    }
+    resDerived.money = makeDerived('money', inc, cons, bd)
+  }
+
+  // 2. FOOD
+  {
+    const bd: BreakdownItem[] = []
+    let seasonFoodMult = 1
+    if (season === 'spring') seasonFoodMult = 1.1
+    else if (season === 'autumn') seasonFoodMult = 1.15
+    else if (season === 'winter') seasonFoodMult = 0.72
+    if (weather === 'rainy') seasonFoodMult *= 1.08
+    if (weather === 'blizzard') seasonFoodMult *= 0.8
+
+    let foodTechMult = t.agriculture ? 1.25 : 1
+    if (run.activeEventBuff?.target === 'food') foodTechMult *= run.activeEventBuff.multiplier
+
+    let rawFood = 0
+    if (run.species === 'feline') {
+      const hunters = run.jobs.unemployed ?? 0
+      const smokeBonus = 1 + (b.smokehouse ?? 0) * 0.14
+      const huntOut = hunters * 1.9 * smokeBonus * foodTechMult * globalMultiplier
+      rawFood += huntOut
+      if (huntOut > 0) {
+        bd.push({ label: { zh: `猎手狩猎 ×${hunters}`, en: `Hunters ×${hunters}` }, value: huntOut, kind: 'base' })
+      }
+    } else if (run.species === 'mycelian') {
+      const heaps = b.compost_heap ?? 0
+      const compOut = (1.6 + heaps * 2.6) * foodTechMult * globalMultiplier
+      rawFood += compOut
+      bd.push({ label: { zh: `菌丝堆肥池 ×${heaps}`, en: `Compost Heaps ×${heaps}` }, value: compOut, kind: 'base' })
+    } else {
+      const farmers = run.jobs.farmer ?? 0
+      const farms = b.farm ?? 0
+      const farmBase = (farmers * 1.85 + farms * 0.8) * seasonFoodMult * foodTechMult * globalMultiplier
+      rawFood += farmBase
+      if (farmBase > 0) {
+        bd.push({ label: { zh: `农业产出 (${farmers}农夫 / ${farms}农场)`, en: `Farming (${farmers} / ${farms} Farms)` }, value: farmBase, kind: 'base' })
+      }
+    }
+
+    const tIn = tradeIn.food ?? 0
+    const tOut = tradeOut.food ?? 0
+    if (tIn > 0) {
+      rawFood += tIn
+      bd.push({ label: { zh: '贸易进口', en: 'Trade Import' }, value: tIn, kind: 'add' })
+    }
+
+    let cons = run.population * 0.55 + run.military.soldiers * 0.25
+    if (cons > 0) {
+      bd.push({ label: { zh: '公民与军粮消耗', en: 'Pop & Army Upkeep' }, value: -cons, kind: 'consume' })
+    }
+    if (run.species === 'feline' && run.resources.food > 0) {
+      const decayReduction = Math.pow(0.75, b.smokehouse ?? 0)
+      const spoil = run.resources.food * 0.012 * decayReduction
+      cons += spoil
+      bd.push({ label: { zh: '生肉腐败', en: 'Food Spoilage' }, value: -spoil, kind: 'consume' })
+    }
+    if (tOut > 0) {
+      cons += tOut
+      bd.push({ label: { zh: '贸易出口', en: 'Trade Export' }, value: -tOut, kind: 'consume' })
+    }
+    pushGlobalBd(bd)
+    resDerived.food = makeDerived('food', rawFood, cons, bd)
+  }
+
+  // 3. LUMBER
+  {
+    const bd: BreakdownItem[] = []
+    let inc = 0
+    let cons = 0
+    if (run.species !== 'dryad') {
+      const workers = run.jobs.lumberjack ?? 0
+      const toolMult = t.primitive_tools ? 1.25 : 1
+      const yardMult = 1 + (b.lumber_yard ?? 0) * 0.12
+      const sawMult = 1 + activeSawmills * 0.2
+      inc = workers * 1.35 * toolMult * yardMult * sawMult * globalMultiplier
+      if (inc > 0) {
+        bd.push({ label: { zh: `伐木工 ×${workers}`, en: `Lumberjacks ×${workers}` }, value: inc, kind: 'base' })
+      }
+      if (tradeIn.lumber) {
+        inc += tradeIn.lumber
+        bd.push({ label: { zh: '贸易进口', en: 'Trade Import' }, value: tradeIn.lumber, kind: 'add' })
+      }
+      if (smelterCanRun && !fuelFree && smelterFuelType === 'lumber') {
+        cons += smelterFuelDraw
+        bd.push({ label: { zh: '高炉燃料', en: 'Smelter Fuel' }, value: -smelterFuelDraw, kind: 'consume' })
+      }
+      if (tradeOut.lumber) {
+        cons += tradeOut.lumber
+        bd.push({ label: { zh: '贸易出口', en: 'Trade Export' }, value: -tradeOut.lumber, kind: 'consume' })
+      }
+      pushGlobalBd(bd)
+    }
+    resDerived.lumber = makeDerived('lumber', inc, cons, bd)
+  }
+
+  // 4. STONE (Amber for Dryad, Clay for Avian)
+  {
+    const bd: BreakdownItem[] = []
+    const workers = run.jobs.quarry_worker ?? 0
+    const toolMult = (t.primitive_tools ? 1.25 : 1) * (t.masonry ? 1.2 : 1)
+    const quarryMult = 1 + (b.rock_quarry ?? 0) * 0.12
+    const dryadBonus = run.species === 'dryad' ? 1.2 : 1
+    let inc = workers * 1.25 * toolMult * quarryMult * dryadBonus * globalMultiplier
+    if (inc > 0) {
+      bd.push({ label: { zh: `采石工 ×${workers}`, en: `Quarry Workers ×${workers}` }, value: inc, kind: 'base' })
+    }
+    if (tradeIn.stone) {
+      inc += tradeIn.stone
+      bd.push({ label: { zh: '贸易进口', en: 'Trade Import' }, value: tradeIn.stone, kind: 'add' })
+    }
+
+    let cons = 0
+    const cemWorkers = run.jobs.cement_worker ?? 0
+    if (cemWorkers > 0) {
+      const cemStone = cemWorkers * 1.1
+      cons += cemStone
+      bd.push({ label: { zh: '水泥烧制耗石', en: 'Cement Kilns' }, value: -cemStone, kind: 'consume' })
+    }
+    if (activeRefineries > 0) {
+      const refStone = activeRefineries * 1.4
+      cons += refStone
+      bd.push({ label: { zh: '铝业精炼耗石', en: 'Refinery Feedstock' }, value: -refStone, kind: 'consume' })
+    }
+    if (tradeOut.stone) {
+      cons += tradeOut.stone
+      bd.push({ label: { zh: '贸易出口', en: 'Trade Export' }, value: -tradeOut.stone, kind: 'consume' })
+    }
+    pushGlobalBd(bd)
+    resDerived.stone = makeDerived('stone', inc, cons, bd)
+  }
+
+  // 5. COPPER
+  {
+    const bd: BreakdownItem[] = []
+    const miners = run.jobs.miner ?? 0
+    const indMult = t.industrialization ? 1.15 : 1
+    let inc = miners * 0.68 * indMult * globalMultiplier
+    if (inc > 0) {
+      bd.push({ label: { zh: `矿工 ×${miners}`, en: `Miners ×${miners}` }, value: inc, kind: 'base' })
+    }
+    if (tradeIn.copper) {
+      inc += tradeIn.copper
+      bd.push({ label: { zh: '贸易进口', en: 'Trade Import' }, value: tradeIn.copper, kind: 'add' })
+    }
+    const cons = tradeOut.copper ?? 0
+    if (cons > 0) bd.push({ label: { zh: '贸易出口', en: 'Trade Export' }, value: -cons, kind: 'consume' })
+    pushGlobalBd(bd)
+    resDerived.copper = makeDerived('copper', inc, cons, bd)
+  }
+
+  // 6. IRON
+  {
+    const bd: BreakdownItem[] = []
+    const miners = run.jobs.miner ?? 0
+    const indMult = t.industrialization ? 1.15 : 1
+    let inc = miners * 0.72 * indMult * globalMultiplier
+    if (inc > 0) {
+      bd.push({ label: { zh: `矿工 ×${miners}`, en: `Miners ×${miners}` }, value: inc, kind: 'base' })
+    }
+    if (smelterCanRun && ironShare > 0) {
+      const smelterIron = smelterCount * ironShare * 0.65 * smelterIndMult * globalMultiplier
+      inc += smelterIron
+      bd.push({ label: { zh: '高炉富铁增产', en: 'Smelter Iron' }, value: smelterIron, kind: 'add' })
+    }
+    if (tradeIn.iron) {
+      inc += tradeIn.iron
+      bd.push({ label: { zh: '贸易进口', en: 'Trade Import' }, value: tradeIn.iron, kind: 'add' })
+    }
+    let cons = 0
+    if (canSmeltSteel) {
+      const ironForSteel = smelterCount * steelShare * 0.75
+      cons += ironForSteel
+      bd.push({ label: { zh: '高炉炼钢消耗', en: 'Steel Smelting' }, value: -ironForSteel, kind: 'consume' })
+    }
+    if (tradeOut.iron) {
+      cons += tradeOut.iron
+      bd.push({ label: { zh: '贸易出口', en: 'Trade Export' }, value: -tradeOut.iron, kind: 'consume' })
+    }
+    pushGlobalBd(bd)
+    resDerived.iron = makeDerived('iron', inc, cons, bd)
+  }
+
+  // 7. CEMENT
+  {
+    const bd: BreakdownItem[] = []
+    let inc = 0
+    let cons = 0
+    if (run.species !== 'avian') {
+      const cemWorkers = run.jobs.cement_worker ?? 0
+      const hasStone = run.resources.stone > 0.1 || (resDerived.stone.grossIncome > 0)
+      if (cemWorkers > 0 && hasStone) {
+        const powerBonus = 1 + Math.min(cemWorkers / 2, activeCementPlants) * 0.18
+        const toxicBonus = activeTraits.includes('toxic_resilient') ? 1.25 : 1
+        inc = cemWorkers * 0.82 * powerBonus * toxicBonus * globalMultiplier
+        bd.push({ label: { zh: `水泥工 ×${cemWorkers}`, en: `Cement Workers ×${cemWorkers}` }, value: inc, kind: 'base' })
+      }
+      if (tradeIn.cement) {
+        inc += tradeIn.cement
+        bd.push({ label: { zh: '贸易进口', en: 'Trade Import' }, value: tradeIn.cement, kind: 'add' })
+      }
+      cons = tradeOut.cement ?? 0
+      if (cons > 0) bd.push({ label: { zh: '贸易出口', en: 'Trade Export' }, value: -cons, kind: 'consume' })
+      pushGlobalBd(bd)
+    }
+    resDerived.cement = makeDerived('cement', inc, cons, bd)
+  }
+
+  // 8. COAL
+  {
+    const bd: BreakdownItem[] = []
+    const coalMiners = run.jobs.coal_miner ?? 0
+    const indMult = t.industrialization ? 1.15 : 1
+    let inc = coalMiners * 0.82 * indMult * globalMultiplier
+    if (inc > 0) {
+      bd.push({ label: { zh: `煤矿工 ×${coalMiners}`, en: `Coal Miners ×${coalMiners}` }, value: inc, kind: 'base' })
+    }
+    if (tradeIn.coal) {
+      inc += tradeIn.coal
+      bd.push({ label: { zh: '贸易进口', en: 'Trade Import' }, value: tradeIn.coal, kind: 'add' })
+    }
+    let cons = 0
+    if (smelterCanRun && !fuelFree && smelterFuelType === 'coal') {
+      cons += smelterFuelDraw
+      bd.push({ label: { zh: '高炉燃料', en: 'Smelter Fuel' }, value: -smelterFuelDraw, kind: 'consume' })
+    }
+    if (canSmeltSteel && !fuelFree) {
+      const steelCoal = smelterCount * steelShare * 0.35
+      cons += steelCoal
+      bd.push({ label: { zh: '炼钢焦炭消耗', en: 'Steel Coking' }, value: -steelCoal, kind: 'consume' })
+    }
+    if (activeCoalPower > 0) {
+      const powerCoal = activeCoalPower * 0.45
+      cons += powerCoal
+      bd.push({ label: { zh: `燃煤电厂 ×${activeCoalPower}`, en: `Coal Power ×${activeCoalPower}` }, value: -powerCoal, kind: 'consume' })
+    }
+    if (tradeOut.coal) {
+      cons += tradeOut.coal
+      bd.push({ label: { zh: '贸易出口', en: 'Trade Export' }, value: -tradeOut.coal, kind: 'consume' })
+    }
+    pushGlobalBd(bd)
+    resDerived.coal = makeDerived('coal', inc, cons, bd)
+  }
+
+  // 9. STEEL
+  {
+    const bd: BreakdownItem[] = []
+    let inc = 0
+    if (canSmeltSteel) {
+      const forgeBonus = fuelFree ? 1.25 : 1
+      const krollBonus = t.kroll_process ? 1.25 : 1
+      inc = smelterCount * steelShare * 0.52 * smelterIndMult * forgeBonus * krollBonus * globalMultiplier
+      bd.push({ label: { zh: `高炉炼钢 (${Math.round(steelShare * 100)}%)`, en: `Smelter Steel (${Math.round(steelShare * 100)}%)` }, value: inc, kind: 'base' })
+    }
+    if (tradeIn.steel) {
+      inc += tradeIn.steel
+      bd.push({ label: { zh: '贸易进口', en: 'Trade Import' }, value: tradeIn.steel, kind: 'add' })
+    }
+    const cons = tradeOut.steel ?? 0
+    if (cons > 0) bd.push({ label: { zh: '贸易出口', en: 'Trade Export' }, value: -cons, kind: 'consume' })
+    pushGlobalBd(bd)
+    resDerived.steel = makeDerived('steel', inc, cons, bd)
+  }
+
+  // 10. ALUMINIUM
+  {
+    const bd: BreakdownItem[] = []
+    let inc = 0
+    if (activeRefineries > 0 && run.resources.stone > 0.1) {
+      inc = activeRefineries * 1.35 * globalMultiplier
+      bd.push({ label: { zh: `铝业精炼厂 ×${activeRefineries}`, en: `Refineries ×${activeRefineries}` }, value: inc, kind: 'base' })
+    }
+    if (tradeIn.aluminium) {
+      inc += tradeIn.aluminium
+      bd.push({ label: { zh: '贸易进口', en: 'Trade Import' }, value: tradeIn.aluminium, kind: 'add' })
+    }
+    const cons = tradeOut.aluminium ?? 0
+    if (cons > 0) bd.push({ label: { zh: '贸易出口', en: 'Trade Export' }, value: -cons, kind: 'consume' })
+    pushGlobalBd(bd)
+    resDerived.aluminium = makeDerived('aluminium', inc, cons, bd)
+  }
+
+  // 11. TITANIUM
+  {
+    const bd: BreakdownItem[] = []
+    let inc = 0
+    if (canSmeltSteel) {
+      const ratio = t.kroll_process ? 0.36 : 0.12
+      const byproduct = resDerived.steel.grossIncome * ratio
+      if (byproduct > 0) {
+        inc += byproduct
+        bd.push({ label: { zh: '炼钢副产钛', en: 'Steel Byproduct' }, value: byproduct, kind: 'base' })
+      }
+    }
+    if (activeFactories > 0) {
+      const toxicBonus = activeTraits.includes('toxic_resilient') ? 1.25 : 1
+      const facOut = activeFactories * 0.9 * toxicBonus * globalMultiplier
+      inc += facOut
+      bd.push({ label: { zh: `综合制造厂 ×${activeFactories}`, en: `Factories ×${activeFactories}` }, value: facOut, kind: 'add' })
+    }
+    if (tradeIn.titanium) {
+      inc += tradeIn.titanium
+      bd.push({ label: { zh: '贸易进口', en: 'Trade Import' }, value: tradeIn.titanium, kind: 'add' })
+    }
+    const cons = tradeOut.titanium ?? 0
+    if (cons > 0) bd.push({ label: { zh: '贸易出口', en: 'Trade Export' }, value: -cons, kind: 'consume' })
+    pushGlobalBd(bd)
+    resDerived.titanium = makeDerived('titanium', inc, cons, bd)
+  }
+
+  // 12. OIL
+  {
+    const bd: BreakdownItem[] = []
+    let inc = 0
+    if (activeOilDerricks > 0) {
+      inc = activeOilDerricks * 0.85 * globalMultiplier
+      bd.push({ label: { zh: `抽油井 ×${activeOilDerricks}`, en: `Oil Derricks ×${activeOilDerricks}` }, value: inc, kind: 'base' })
+    }
+    if (tradeIn.oil) {
+      inc += tradeIn.oil
+      bd.push({ label: { zh: '贸易进口', en: 'Trade Import' }, value: tradeIn.oil, kind: 'add' })
+    }
+    let cons = 0
+    if (activeOilPower > 0) {
+      const pOil = activeOilPower * 0.35
+      cons += pOil
+      bd.push({ label: { zh: `燃油电厂 ×${activeOilPower}`, en: `Oil Power ×${activeOilPower}` }, value: -pOil, kind: 'consume' })
+    }
+    if (smelterCanRun && !fuelFree && smelterFuelType === 'oil') {
+      cons += smelterFuelDraw
+      bd.push({ label: { zh: '高炉燃油', en: 'Smelter Oil' }, value: -smelterFuelDraw, kind: 'consume' })
+    }
+    if (tradeOut.oil) {
+      cons += tradeOut.oil
+      bd.push({ label: { zh: '贸易出口', en: 'Trade Export' }, value: -tradeOut.oil, kind: 'consume' })
+    }
+    pushGlobalBd(bd)
+    resDerived.oil = makeDerived('oil', inc, cons, bd)
+  }
+
+  // 13. URANIUM
+  {
+    const bd: BreakdownItem[] = []
+    let inc = 0
+    if (activeUraniumMines > 0) {
+      inc = activeUraniumMines * 0.28 * globalMultiplier
+      bd.push({ label: { zh: `铀矿勘探站 ×${activeUraniumMines}`, en: `Uranium Mines ×${activeUraniumMines}` }, value: inc, kind: 'base' })
+    }
+    if (tradeIn.uranium) {
+      inc += tradeIn.uranium
+      bd.push({ label: { zh: '贸易进口', en: 'Trade Import' }, value: tradeIn.uranium, kind: 'add' })
+    }
+    let cons = 0
+    if (activeFission > 0) {
+      const fU = activeFission * 0.12
+      cons += fU
+      bd.push({ label: { zh: `核裂变反应堆 ×${activeFission}`, en: `Fission Reactors ×${activeFission}` }, value: -fU, kind: 'consume' })
+    }
+    if (tradeOut.uranium) {
+      cons += tradeOut.uranium
+      bd.push({ label: { zh: '贸易出口', en: 'Trade Export' }, value: -tradeOut.uranium, kind: 'consume' })
+    }
+    pushGlobalBd(bd)
+    resDerived.uranium = makeDerived('uranium', inc, cons, bd)
+  }
+
+  // 14. KNOWLEDGE
+  {
+    const bd: BreakdownItem[] = []
+    let sciMult = 1 + gov.scienceMod + (b.library ?? 0) * 0.05 + (b.university ?? 0) * 0.08
+    if (activeTraits.includes('adaptable')) sciMult += 0.12
+    if (t.anthropology) sciMult += 0.18
+    if (t.fanaticism && state.meta.crispr.ancestral_memory) sciMult += 0.09
+    if (run.activeEventBuff?.target === 'science') sciMult *= run.activeEventBuff.multiplier
+
+    const baseInsight = 0.22 // innate curiosity from the start of civilization
+    const libPass = (b.library ?? 0) * 0.35
+    const profOut = (run.jobs.professor ?? 0) * 1.45
+    const sciOut = (run.jobs.scientist ?? 0) * 3.2 * (1 + activeWardenclyffes * 0.1)
+    const wardenOut = activeWardenclyffes * 5.2
+    const biolabOut = activeBiolabs * 11.5
+
+    const totalRaw = baseInsight + libPass + profOut + sciOut + wardenOut + biolabOut
+    const total = totalRaw * Math.max(0.25, sciMult) * globalMultiplier
+
+    bd.push({ label: { zh: '藏书馆与基础思辨', en: 'Libraries & Inquiry' }, value: (baseInsight + libPass) * sciMult * globalMultiplier, kind: 'base' })
+    if (profOut + sciOut > 0) {
+      bd.push({ label: { zh: '教授与科学家', en: 'Professors & Scientists' }, value: (profOut + sciOut) * sciMult * globalMultiplier, kind: 'add' })
+    }
+    if (wardenOut > 0) {
+      bd.push({ label: { zh: `沃登克里夫塔 ×${activeWardenclyffes}`, en: `Wardenclyffes ×${activeWardenclyffes}` }, value: wardenOut * sciMult * globalMultiplier, kind: 'add' })
+    }
+    if (biolabOut > 0) {
+      bd.push({ label: { zh: `基因生物实验室 ×${activeBiolabs}`, en: `Bio Labs ×${activeBiolabs}` }, value: biolabOut * sciMult * globalMultiplier, kind: 'add' })
+    }
+    pushGlobalBd(bd)
+    resDerived.knowledge = makeDerived('knowledge', total, 0, bd)
+  }
+
+  // 15. CRAFTED MATERIALS (Artisan passive output)
+  const craftBatchSize = computeCraftBatchSize(state, activeTraits)
+  const artisans = run.jobs.artisan ?? 0
+  let artisanMult =
+    (1 + (b.foundry ?? 0) * 0.1 + activeFactories * 0.18 + gov.craftMod) *
+    (state.meta.crispr.artificer ? 1.6 : 1) *
+    globalMultiplier
+
+  // Total weight across unlocked crafted goods
+  let totalWeight = 0
+  for (const cid of CRAFT_RESOURCE_IDS) {
+    if (isResourceUnlocked(state, cid)) {
+      totalWeight += Math.max(0, run.artisanWeights[cid] ?? 0)
+    }
+  }
+
+  for (const cid of CRAFT_RESOURCE_IDS) {
+    const bd: BreakdownItem[] = []
+    let inc = 0
+    if (artisans > 0 && totalWeight > 0 && isResourceUnlocked(state, cid)) {
+      const share = Math.max(0, run.artisanWeights[cid] ?? 0) / totalWeight
+      const basePerArtisan = cid === 'sheet_metal' ? 0.12 : 0.19
+      let specBoost = 1
+      if (cid === 'brick' && run.species === 'avian' && t.cement_tech) specBoost *= 1.35
+      inc = artisans * share * basePerArtisan * specBoost * artisanMult
+      if (inc > 0) {
+        bd.push({
+          label: { zh: `工匠自动打造 (${Math.round(share * 100)}%)`, en: `Artisans (${Math.round(share * 100)}%)` },
+          value: inc,
+          kind: 'base',
+        })
+      }
+      pushGlobalBd(bd)
+    }
+    resDerived[cid] = makeDerived(cid, inc, 0, bd)
+  }
+
+  // Pop growth rate
+  let popGrowthPerSec = 0
+  if (run.stage === 'civilization' && run.population < popCap && run.resources.food > 0.5) {
+    const hospBonus = 1 + (b.hospital ?? 0) * 0.1
+    popGrowthPerSec = 0.08 * hospBonus * Math.max(0.5, morale.productionMultiplier)
+  }
+
+  const maxQueueLength = state.meta.crispr.architect_queue ? 10 : 3
+  const canTriggerMad =
+    run.stage === 'civilization' &&
+    Boolean(t.mad_protocol) &&
+    (b.missile_silo ?? 0) >= 1 &&
+    (power.poweredCounts.missile_silo ?? 0) >= 1
+
+  const jobMax = computeJobMax(state)
+  // Ensure every JobId exists
+  for (const j of JOB_ORDER) {
+    if (jobMax[j] === undefined) jobMax[j] = 0
+  }
+
+  return {
+    era,
+    resources: resDerived,
+    popCap,
+    popGrowthPerSec,
+    maxSoldiers,
+    armyRating,
+    power,
+    morale,
+    globalMultiplier,
+    plasmidBonus: plasmidProdBonus,
+    masteryPercent,
+    faithBonus,
+    costCreepReduction,
+    maxTradeRoutes,
+    usedTradeRoutes,
+    maxQueueLength,
+    freeCrates,
+    freeContainers,
+    jobMax,
+    madRewardPreview: computeMadReward(state),
+    canTriggerMad,
+    craftBatchSize,
+    activeTraits,
+  }
+}
+
+export function evaluateCost(
+  state: GameState,
+  derived: DerivedSnapshot,
+  cost: ResourceCost
+): CostCheck {
+  const items: CostItemCheck[] = []
+  let affordable = true
+  let blockedByCap = false
+  let maxEta: number | null = 0
+
+  for (const [key, req] of Object.entries(cost) as [ResourceId, number][]) {
+    if (!req || req <= 0) continue
+    const have = state.run.resources[key] ?? 0
+    const rDer = derived.resources[key]
+    const cap = rDer ? rDer.cap : Infinity
+    const missing = Math.max(0, req - have)
+    const exceedsCap = Number.isFinite(cap) && req > cap + 1e-6
+
+    let etaSeconds: number | null = 0
+    if (missing > 0) {
+      affordable = false
+      if (exceedsCap) {
+        blockedByCap = true
+        etaSeconds = null
+      } else if (rDer && rDer.rate > 0.0001) {
+        etaSeconds = missing / rDer.rate
+      } else {
+        etaSeconds = null
+      }
+    }
+
+    if (etaSeconds === null) {
+      maxEta = null
+    } else if (maxEta !== null && etaSeconds > maxEta) {
+      maxEta = etaSeconds
+    }
+
+    items.push({
+      resource: key,
+      required: req,
+      have,
+      cap,
+      missing,
+      exceedsCap,
+      etaSeconds,
+    })
+  }
+
+  return {
+    affordable,
+    blockedByCap,
+    maxEtaSeconds: affordable ? 0 : maxEta,
+    items,
+  }
+}
