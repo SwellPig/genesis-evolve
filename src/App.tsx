@@ -1,0 +1,225 @@
+import { useState } from 'react'
+import { TECH_ORDER } from './data/tech'
+import { isTechAvailable } from './engine/actions'
+import { evaluateCost, getTechCost } from './engine/economy'
+import type { ThemeId } from './engine/types'
+import { formatDuration } from './i18n/format'
+import { UI } from './i18n/ui'
+import { MadModal } from './ui/components/MadModal'
+import { ResourcePanel } from './ui/components/ResourcePanel'
+import { SettingsModal } from './ui/components/SettingsModal'
+import { SideRail } from './ui/components/SideRail'
+import { TopBar } from './ui/components/TopBar'
+import { AchievementsTab } from './ui/tabs/AchievementsTab'
+import { CityTab } from './ui/tabs/CityTab'
+import { CivicsTab } from './ui/tabs/CivicsTab'
+import { CrisprTab } from './ui/tabs/CrisprTab'
+import { EvolutionTab } from './ui/tabs/EvolutionTab'
+import { MarketTab } from './ui/tabs/MarketTab'
+import { ResearchTab } from './ui/tabs/ResearchTab'
+import { useGameEngine } from './ui/useGameEngine'
+
+type TabId =
+  | 'evolution'
+  | 'city'
+  | 'research'
+  | 'civics'
+  | 'market'
+  | 'crispr'
+  | 'achievements'
+
+const THEME_CYCLE: ThemeId[] = ['obsidian', 'parchment', 'phosphor']
+
+export default function App() {
+  const {
+    state,
+    derived,
+    mutate,
+    replaceState,
+    saveNow,
+    offlineBannerSeconds,
+    dismissOfflineBanner,
+  } = useGameEngine()
+
+  const [activeTab, setActiveTab] = useState<TabId>(() =>
+    state.run.stage === 'primordial' ? 'evolution' : 'city'
+  )
+  const [settingsOpen, setSettingsOpen] = useState(false)
+  const [madOpen, setMadOpen] = useState(false)
+
+  const lang = state.settings.lang
+  const isPrimordial = state.run.stage === 'primordial'
+
+  // Derive valid active tab cleanly without effect cascading renders
+  const effectiveTab: TabId = isPrimordial
+    ? ['evolution', 'crispr', 'achievements'].includes(activeTab)
+      ? activeTab
+      : 'evolution'
+    : activeTab === 'evolution'
+      ? 'city'
+      : activeTab
+
+  // Count affordable techs for the Research tab badge
+  const affordableTechCount = isPrimordial
+    ? 0
+    : TECH_ORDER.filter((tid) => {
+        if (!isTechAvailable(state, tid)) return false
+        return evaluateCost(state, derived, getTechCost(state, tid)).affordable
+      }).length
+
+  const showMarket = Boolean(
+    state.run.techs.trade ||
+      state.run.techs.containerization ||
+      state.run.techs.warehouses
+  )
+  const showCrispr = Boolean(state.run.techs.genetics || state.meta.resets > 0)
+
+  const tabs: { id: TabId; label: string; badge?: number }[] = isPrimordial
+    ? [
+        { id: 'evolution', label: UI.tabEvolution[lang] },
+        ...(showCrispr ? [{ id: 'crispr' as const, label: UI.tabCrispr[lang] }] : []),
+        { id: 'achievements', label: UI.tabAchievements[lang] },
+      ]
+    : [
+        { id: 'city', label: UI.tabCity[lang] },
+        {
+          id: 'research',
+          label: UI.tabResearch[lang],
+          badge: affordableTechCount > 0 ? affordableTechCount : undefined,
+        },
+        { id: 'civics', label: UI.tabCivics[lang] },
+        ...(showMarket ? [{ id: 'market' as const, label: UI.tabMarket[lang] }] : []),
+        ...(showCrispr ? [{ id: 'crispr' as const, label: UI.tabCrispr[lang] }] : []),
+        { id: 'achievements', label: UI.tabAchievements[lang] },
+      ]
+
+  const cycleTheme = () => {
+    mutate((s) => {
+      const idx = THEME_CYCLE.indexOf(s.settings.theme)
+      s.settings.theme = THEME_CYCLE[(idx + 1) % THEME_CYCLE.length]
+    })
+  }
+
+  return (
+    <div className="app-shell">
+      <TopBar
+        state={state}
+        derived={derived}
+        onTogglePause={() =>
+          mutate((s) => {
+            s.settings.paused = !s.settings.paused
+          })
+        }
+        onToggleAccel={() =>
+          mutate((s) => {
+            if (s.settings.acceleratedTimeSeconds >= 1) {
+              s.settings.accelerateEnabled = !s.settings.accelerateEnabled
+            }
+          })
+        }
+        onCycleTheme={cycleTheme}
+        onToggleLang={() =>
+          mutate((s) => {
+            s.settings.lang = s.settings.lang === 'zh' ? 'en' : 'zh'
+          })
+        }
+        onOpenSettings={() => setSettingsOpen(true)}
+        onOpenMad={() => setMadOpen(true)}
+      />
+
+      <main className="workspace-grid">
+        <ResourcePanel state={state} derived={derived} mutate={mutate} />
+
+        <section className="col-panel col-center">
+          <nav className="tab-bar" aria-label="Main workspace tabs">
+            {tabs.map((tab) => (
+              <button
+                key={tab.id}
+                type="button"
+                id={`tab-${tab.id}`}
+                className={`tab-btn ${effectiveTab === tab.id ? 'active' : ''}`}
+                onClick={() => setActiveTab(tab.id)}
+              >
+                <span>{tab.label}</span>
+                {tab.badge !== undefined && (
+                  <span className="tab-badge mono">{tab.badge}</span>
+                )}
+              </button>
+            ))}
+          </nav>
+
+          <div className="workspace-content">
+            {offlineBannerSeconds !== null && (
+              <div
+                className="callout-banner accent"
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  gap: 10,
+                }}
+              >
+                <p className="callout-body">
+                  {lang === 'zh'
+                    ? `欢迎回来！离线时长 ${formatDuration(offlineBannerSeconds, lang)} 已存入顶部【2× 加速银行】，可随时开关享用双倍流速。`
+                    : `Welcome back! ${formatDuration(offlineBannerSeconds, lang)} of offline time has been stored in your 2× Accelerated Time Bank.`}
+                </p>
+                <button type="button" className="btn btn-xs" onClick={dismissOfflineBanner}>
+                  {UI.close[lang]}
+                </button>
+              </div>
+            )}
+
+            {effectiveTab === 'evolution' && (
+              <EvolutionTab state={state} derived={derived} mutate={mutate} />
+            )}
+            {effectiveTab === 'city' && (
+              <CityTab
+                state={state}
+                derived={derived}
+                mutate={mutate}
+                onOpenMad={() => setMadOpen(true)}
+              />
+            )}
+            {effectiveTab === 'research' && (
+              <ResearchTab state={state} derived={derived} mutate={mutate} />
+            )}
+            {effectiveTab === 'civics' && (
+              <CivicsTab state={state} derived={derived} mutate={mutate} />
+            )}
+            {effectiveTab === 'market' && (
+              <MarketTab state={state} derived={derived} mutate={mutate} />
+            )}
+            {effectiveTab === 'crispr' && (
+              <CrisprTab state={state} derived={derived} mutate={mutate} />
+            )}
+            {effectiveTab === 'achievements' && (
+              <AchievementsTab state={state} derived={derived} />
+            )}
+          </div>
+        </section>
+
+        <SideRail state={state} derived={derived} mutate={mutate} />
+      </main>
+
+      {settingsOpen && (
+        <SettingsModal
+          state={state}
+          mutate={mutate}
+          replaceState={replaceState}
+          saveNow={saveNow}
+          onClose={() => setSettingsOpen(false)}
+        />
+      )}
+
+      {madOpen && (
+        <MadModal
+          state={state}
+          derived={derived}
+          mutate={mutate}
+          onClose={() => setMadOpen(false)}
+        />
+      )}
+    </div>
+  )
+}
