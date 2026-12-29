@@ -126,8 +126,8 @@ export function ResourcePanel({ state, derived, mutate }: ResourcePanelProps) {
 
         <div className="panel-section-head">
           <span>{UI.resourcesTitle[lang]}</span>
-          <span style={{ fontWeight: 400, textTransform: 'none' }}>
-            {lang === 'zh' ? '点击展开明细' : 'Click for breakdown'}
+          <span style={{ fontWeight: 500, textTransform: 'none', color: 'var(--text-muted)' }}>
+            {lang === 'zh' ? '点行看明细' : 'Click row'}
           </span>
         </div>
 
@@ -140,13 +140,15 @@ export function ResourcePanel({ state, derived, mutate }: ResourcePanelProps) {
             const pct = Number.isFinite(cap) && cap > 0 ? Math.min(100, (cur / cap) * 100) : 0
             const isFull = Number.isFinite(cap) && cur >= cap - 0.01
             const isExp = expanded === id
-            const rateCls =
-              rDer.rate > 0.005 ? 'rate-pos' : rDer.rate < -0.005 ? 'rate-neg' : 'rate-zero'
+            const ratePillCls =
+              rDer.rate > 0.005 ? 'pos' : rDer.rate < -0.005 ? 'neg' : 'zero'
 
             return (
               <div
                 key={id}
-                className={`res-row-wrap ${isExp ? 'expanded' : ''}`}
+                className={`res-row-wrap ${isExp ? 'expanded' : ''} ${
+                  id === 'mutagen' ? 'highlight-mutagen' : ''
+                }`}
               >
                 <div
                   className="res-row"
@@ -169,15 +171,22 @@ export function ResourcePanel({ state, derived, mutate }: ResourcePanelProps) {
                       {getResourceName(id, species, lang)}
                     </span>
                   </div>
+
                   <div className="res-stock mono">
-                    <span>{formatNum(cur, 0)}</span>
-                    {Number.isFinite(cap) && (
-                      <span className="res-cap"> / {formatNum(cap, 0)}</span>
+                    <span className={`res-cur-num ${isFull ? 'is-full' : ''}`}>
+                      {formatNum(cur, id === 'mutagen' ? 1 : 0)}
+                    </span>
+                    {Number.isFinite(cap) ? (
+                      <span className="res-cap">/{formatNum(cap, 0)}</span>
+                    ) : (
+                      <span className="res-cap">∞</span>
                     )}
                   </div>
-                  <div className={`res-rate mono ${rateCls}`}>
+
+                  <div className={`rate-pill mono ${ratePillCls}`}>
                     {formatRate(rDer.rate)}
                   </div>
+
                   {Number.isFinite(cap) && (
                     <div className="res-bar-track">
                       <div
@@ -226,7 +235,7 @@ export function ResourcePanel({ state, derived, mutate }: ResourcePanelProps) {
                               ? `${UI.etaEmpty[lang]} ${formatDuration(rDer.timeToEmptySeconds, lang)}`
                               : '—'}
                       </span>
-                      <span>{Math.round(pct)}%</span>
+                      <span>{Number.isFinite(cap) ? `${Math.round(pct)}%` : '∞'}</span>
                     </div>
                   </div>
                 )}
@@ -255,9 +264,11 @@ export function ResourcePanel({ state, derived, mutate }: ResourcePanelProps) {
                     <div className="craft-info">
                       <div className="craft-title-line">
                         <strong>{getResourceName(cid, species, lang)}</strong>
-                        <span className="mono">{formatNum(state.run.resources[cid], 1)}</span>
+                        <span className="craft-stock-num mono">
+                          {formatNum(state.run.resources[cid], 1)}
+                        </span>
                         {rDer.rate > 0.001 && (
-                          <span className="mono rate-pos" style={{ fontSize: 11 }}>
+                          <span className="rate-pill pos mono" style={{ minWidth: 0, padding: '1px 5px' }}>
                             {formatRate(rDer.rate)}
                           </span>
                         )}

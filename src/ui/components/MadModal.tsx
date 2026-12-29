@@ -1,5 +1,5 @@
 import { SPECIES } from '../../data/species'
-import { triggerMadReset } from '../../engine/actions'
+import { triggerPrestigeReset } from '../../engine/actions'
 import type { DerivedSnapshot, GameState } from '../../engine/types'
 import { UI } from '../../i18n/ui'
 
@@ -39,58 +39,84 @@ export function MadModal({ state, derived, mutate, onClose }: MadModalProps) {
           </button>
         </div>
 
-        <div className="callout-banner danger">
-          <div className="callout-title">{UI.madPanelTitle[lang]}</div>
-          <p className="callout-body">
-            {lang === 'zh'
-              ? '战略核导弹已装填完毕。引爆威慑将终结当前文明并重置建筑、科技与资源，但所有质粒、CRISPR 永久基因升级与成就精通将跨越纪元永久保留！'
-              : 'Strategic warheads are armed. Detonation ends this civilization and resets buildings, techs, and resources—while permanently awarding Plasmids, preserving CRISPR upgrades, and recording achievements.'}
-          </p>
-        </div>
-
         <div className="panel-box mono">
           <div className="res-bd-row">
-            <span>{UI.madRewardEst[lang]}</span>
-            <strong style={{ color: 'var(--accent-primary)', fontSize: 15 }}>
-              +{derived.madRewardPreview} {UI.plasmids[lang]}
-            </strong>
-          </div>
-          <div className="res-bd-row" style={{ marginTop: 6 }}>
             <span>{lang === 'zh' ? '当前种族' : 'Species'}</span>
-            <span>
+            <strong>
               {species?.name[lang] ?? '—'}
               {isFirstSpecies && (lang === 'zh' ? '（首次通关 +15%）' : ' (First Clear +15%)')}
-            </span>
+            </strong>
           </div>
           <div className="res-bd-row">
-            <span>{lang === 'zh' ? '人口 / 存活士兵' : 'Population / Alive Soldiers'}</span>
-            <span>
-              {state.run.population} /{' '}
-              {Math.max(0, state.run.military.soldiers - state.run.military.wounded)}
-            </span>
+            <span>{lang === 'zh' ? '人口 / 领土 / 奇观 / 辉煌度' : 'Pop / Tiles / Wonders / Era'}</span>
+            <strong className="big-num">
+              {state.run.population} · {derived.frontier.claimedCount}/25 · {derived.wonderCount} ·{' '}
+              {state.run.eraScore}
+            </strong>
           </div>
           <div className="res-bd-row">
-            <span>{lang === 'zh' ? '激活挑战基因数' : 'Active Challenge Genes'}</span>
-            <span>
-              {state.run.activeChallenges.length}★
-            </span>
+            <span>{lang === 'zh' ? '激活挑战基因星级' : 'Challenge Star Rank'}</span>
+            <strong>{state.run.activeChallenges.length}★</strong>
           </div>
         </div>
 
-        <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
+        {derived.canTriggerAscension && (
+          <div className="callout-banner pos">
+            <div className="callout-title">{UI.ascensionPanelTitle[lang]}</div>
+            <p className="callout-body" style={{ marginBottom: 10 }}>
+              {lang === 'zh'
+                ? '你已建成终局和平奇观【生命大一统丰碑】！和平飞升将把本局所有奇观辉煌度与血脉成就升华为更丰厚的质粒（+20% 额外加成）并开启新纪元！'
+                : 'Genesis Monument completed! Peaceful Ascension grants +20% bonus Plasmids from your Wonders and Era Score without nuclear war!'}
+            </p>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
+              <span className="big-num" style={{ color: 'var(--accent-pos)' }}>
+                +{derived.ascensionRewardPreview} {UI.plasmids[lang]}
+              </span>
+              <button
+                type="button"
+                id="btn-confirm-ascension"
+                className="btn btn-pos"
+                onClick={() => {
+                  mutate((s) => triggerPrestigeReset(s, 'ascension', Date.now()))
+                  onClose()
+                }}
+              >
+                {lang === 'zh' ? '和平飞升 · 开启新纪元' : 'Ascend Peacefully'}
+              </button>
+            </div>
+          </div>
+        )}
+
+        {derived.canTriggerMad && (
+          <div className="callout-banner danger">
+            <div className="callout-title">{UI.madPanelTitle[lang]}</div>
+            <p className="callout-body" style={{ marginBottom: 10 }}>
+              {lang === 'zh'
+                ? '战略核导弹发射井已就绪。引爆核威慑将终结当前文明并重置建筑、领土与资源，永久保留全部质粒、CRISPR 与成就！'
+                : 'Missile Silo armed. Detonation ends this era while permanently awarding Plasmids and preserving CRISPR & Achievements.'}
+            </p>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
+              <span className="big-num" style={{ color: 'var(--accent-primary)' }}>
+                +{derived.madRewardPreview} {UI.plasmids[lang]}
+              </span>
+              <button
+                type="button"
+                id="btn-confirm-mad"
+                className="btn btn-danger"
+                onClick={() => {
+                  mutate((s) => triggerPrestigeReset(s, 'mad', Date.now()))
+                  onClose()
+                }}
+              >
+                {lang === 'zh' ? '启动核威慑 MAD 转生' : 'Trigger MAD Reset'}
+              </button>
+            </div>
+          </div>
+        )}
+
+        <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
           <button type="button" className="btn" onClick={onClose}>
-            {lang === 'zh' ? '再发展片刻' : 'Cancel'}
-          </button>
-          <button
-            type="button"
-            id="btn-confirm-mad"
-            className="btn btn-danger"
-            onClick={() => {
-              mutate((s) => triggerMadReset(s, Date.now()))
-              onClose()
-            }}
-          >
-            {lang === 'zh' ? '确认发射 · 开启新纪元' : 'Launch & Prestige'}
+            {lang === 'zh' ? '再发展片刻' : 'Continue Playing'}
           </button>
         </div>
       </div>

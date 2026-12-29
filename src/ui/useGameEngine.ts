@@ -87,14 +87,22 @@ export function useGameEngine(): GameController {
     return saveToStorage(working)
   }, [])
 
-  // Sync theme & html lang
+  // Sync theme, large numbers mode & html lang
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', bundle.state.settings.theme)
+    document.documentElement.setAttribute(
+      'data-large-num',
+      String(Boolean(bundle.state.settings.largeNumbers))
+    )
     document.documentElement.setAttribute(
       'lang',
       bundle.state.settings.lang === 'zh' ? 'zh-CN' : 'en'
     )
-  }, [bundle.state.settings.theme, bundle.state.settings.lang])
+  }, [
+    bundle.state.settings.theme,
+    bundle.state.settings.largeNumbers,
+    bundle.state.settings.lang,
+  ])
 
   // Main 4Hz fixed-step loop — mounted ONCE cleanly so interval never resets!
   useEffect(() => {

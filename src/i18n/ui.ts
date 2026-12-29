@@ -10,12 +10,14 @@ import type {
 
 export const ERA_LABELS: Record<EraId, { zh: string; en: string }> = {
   primordial: { zh: '原始演化期', en: 'Primordial' },
-  tribal: { zh: '部落石器时代', en: 'Tribal Era' },
-  bronze: { zh: '青铜时代', en: 'Bronze Age' },
-  iron: { zh: '铁器与城邦时代', en: 'Iron Age' },
+  tribal: { zh: '远古石器时代', en: 'Ancient Era' },
+  bronze: { zh: '青铜城邦时代', en: 'Bronze Age' },
+  iron: { zh: '古典铁器时代', en: 'Classical Age' },
+  medieval: { zh: '中世纪封建时代', en: 'Medieval Era' },
+  renaissance: { zh: '文艺复兴与大航海', en: 'Renaissance' },
   industrial: { zh: '蒸汽工业时代', en: 'Industrial Era' },
   modern: { zh: '电气现代纪元', en: 'Modern Era' },
-  atomic: { zh: '原子核能纪元', en: 'Atomic Era' },
+  atomic: { zh: '原子与基因纪元', en: 'Atomic & Gene Era' },
 }
 
 export const SEASON_LABELS: Record<SeasonId, { zh: string; en: string }> = {
@@ -56,9 +58,9 @@ export const LOG_CATEGORY_LABELS: Record<
   all: { zh: '全部', en: 'All' },
   evolution: { zh: '演化', en: 'Evo' },
   research: { zh: '科技', en: 'Tech' },
-  civic: { zh: '市政', en: 'Civic' },
+  civic: { zh: '文明', en: 'Civ' },
   military: { zh: '军事', en: 'War' },
-  event: { zh: '奇遇', en: 'Event' },
+  event: { zh: '抉择', en: 'Event' },
   prestige: { zh: '纪元', en: 'Meta' },
 }
 
@@ -70,16 +72,19 @@ export const THEME_LABELS: Record<ThemeId, { zh: string; en: string }> = {
 
 export const UI = {
   gameTitle: { zh: '原初演化', en: 'Genesis Evolve' },
-  subtitle: { zh: '文字文明增量编年史', en: 'Civilization Incremental Chronicle' },
+  subtitle: { zh: '人兽演化与文明编年史', en: 'Gene Evolution & Civilization Chronicle' },
 
   // Tabs
   tabEvolution: { zh: '原始演化', en: 'Evolution' },
   tabCity: { zh: '城市建设', en: 'City' },
-  tabResearch: { zh: '科技研究', en: 'Research' },
+  tabFrontier: { zh: '领土与奇观', en: 'Frontier & Wonders' },
+  tabResearch: { zh: '时代科技', en: 'Research' },
+  tabPolicies: { zh: '思潮与法令', en: 'Policies & Relics' },
+  tabMutations: { zh: '血脉进化', en: 'Bloodline Lab' },
   tabCivics: { zh: '市政与军工', en: 'Civics' },
   tabMarket: { zh: '市场与仓储', en: 'Market & Storage' },
-  tabCrispr: { zh: '基因编辑', en: 'CRISPR' },
-  tabAchievements: { zh: '成就与图鉴', en: 'Codex' },
+  tabCrispr: { zh: '基因库', en: 'CRISPR' },
+  tabAchievements: { zh: '图鉴成就', en: 'Codex' },
 
   // Header
   yearDay: (year: number, day: number, lang: Lang) =>
@@ -87,13 +92,17 @@ export const UI = {
   morale: { zh: '士气', en: 'Morale' },
   power: { zh: '电网', en: 'Power' },
   population: { zh: '人口', en: 'Pop' },
+  territory: { zh: '领土', en: 'Tiles' },
+  eraScore: { zh: '辉煌度', en: 'Era' },
+  mutagen: { zh: '原液', en: 'Mutagen' },
   plasmids: { zh: '质粒', en: 'Plasmids' },
   mastery: { zh: '精通', en: 'Mastery' },
   paused: { zh: '已暂停', en: 'Paused' },
   pause: { zh: '暂停', en: 'Pause' },
   resume: { zh: '继续', en: 'Resume' },
-  accelBank: { zh: '2× 加速银行', en: '2× Bank' },
-  settings: { zh: '设置 / 存档', en: 'Settings' },
+  accelBank: { zh: '2× 加速', en: '2× Bank' },
+  largeNum: { zh: '大号数字', en: 'Large #' },
+  settings: { zh: '设置', en: 'Settings' },
 
   // Left Panel
   resourcesTitle: { zh: '资源监控', en: 'Resources' },
@@ -106,7 +115,7 @@ export const UI = {
   gatherLumber: { zh: '砍伐木材', en: 'Chop Lumber' },
   gatherStone: { zh: '采集石材', en: 'Gather Stone' },
   gatherScience: { zh: '观察星空 (+知识)', en: 'Observe (+Know)' },
-  capFull: { zh: '已满仓', en: 'Full' },
+  capFull: { zh: '已满仓', en: 'FULL' },
   etaCap: { zh: '满仓约', en: 'Full in' },
   etaEmpty: { zh: '耗尽约', en: 'Empty in' },
   rateBreakdown: { zh: '产耗因子拆解', en: 'Production Breakdown' },
@@ -114,7 +123,7 @@ export const UI = {
   // Right Panel
   queueTitle: { zh: '建造 / 研究队列', en: 'Build & Tech Queue' },
   queueEmpty: {
-    zh: '队列为空。点击卡片上的「+队列」或按住 Shift 点击项目即可排队自动建造。',
+    zh: '队列为空。点击卡片上的「+队列」或按住 Shift 点击项目即可自动排队建造。',
     en: 'Queue empty. Click "+Q" or Shift+Click any building or tech to auto-queue.',
   },
   queuePaused: { zh: '队列已暂停', en: 'Queue Paused' },
@@ -124,9 +133,9 @@ export const UI = {
 
   // Cost / Tooltip
   costLabel: { zh: '消耗', en: 'Cost' },
-  exceedsCap: { zh: '超出仓储上限！请扩建仓库/货箱', en: 'Exceeds storage cap!' },
-  readyNow: { zh: '资源充足，可立即建造', en: 'Ready to build' },
-  etaPrefix: { zh: '预计就绪：', en: 'ETA: ' },
+  exceedsCap: { zh: '超出仓储上限！请先扩仓', en: 'Exceeds storage cap!' },
+  readyNow: { zh: '资源充足 · 点击立即执行', en: 'Ready now' },
+  etaPrefix: { zh: '预计就绪 ', en: 'ETA ' },
   etaNever: { zh: '缺少稳定产出', en: 'No positive income' },
 
   // Civics sections
@@ -158,15 +167,16 @@ export const UI = {
   craftCrate: { zh: '制造货箱', en: 'Build Crate' },
   craftContainer: { zh: '制造集装箱', en: 'Build Container' },
 
-  // MAD / Prestige
+  // Prestige (MAD & Ascension)
   madPanelTitle: { zh: '核威慑重启 · 相互保证毁灭 (MAD)', en: 'Mutual Assured Destruction (MAD)' },
-  madButton: { zh: '启动 MAD 声望转生', en: 'Trigger MAD Prestige Reset' },
-  madConfirmTitle: { zh: '确认引爆核威慑并开启新纪元？', en: 'Confirm MAD Prestige Reset?' },
+  ascensionPanelTitle: { zh: '纪元飞升 · 生命大一统丰碑', en: 'Genesis & Wonder Ascension' },
+  madButton: { zh: '纪元转生', en: 'Prestige Reset' },
+  madConfirmTitle: { zh: '确认开启全新纪元？', en: 'Confirm Era Prestige Reset?' },
   madRewardEst: { zh: '本次转生预计收获质粒', en: 'Estimated Plasmids Earned' },
   challengeGenesTitle: { zh: '挑战基因（转生演化前生效）', en: 'Challenge Genes (Pre-Sentience)' },
   crisprLockedHint: {
-    zh: '请先在科技树中研发【基因组测序与编辑 (Genetics)】以解锁基因编辑功能，或在首次 MAD 转生后使用质粒强化！',
-    en: 'Research Genetics & CRISPR (or complete a MAD reset) to spend Plasmids on permanent upgrades.',
+    zh: '请先在科技树中研发【基因组测序与编辑】或在首次纪元转生后解锁跨周目基因强化！',
+    en: 'Research Genetics & CRISPR (or complete a prestige reset) to spend Plasmids on permanent upgrades.',
   },
 
   // Settings Modal
