@@ -173,7 +173,7 @@ export const TECHS: Record<TechId, TechDef> = {
   },
   universities: {
     id: 'universities',
-    era: 'iron',
+    era: 'medieval',
     name: { zh: '高等学院', en: 'Universities' },
     desc: { zh: '解锁大学与教授岗位，知识上限与科研速度迈上新台阶。', en: 'Unlocks Universities and Professors to leap forward in Knowledge.' },
     cost: { knowledge: 580, money: 300, brick: 8 },
@@ -181,7 +181,7 @@ export const TECHS: Record<TechId, TechDef> = {
   },
   theology: {
     id: 'theology',
-    era: 'iron',
+    era: 'medieval',
     name: { zh: '神学与史学', en: 'Theology' },
     desc: { zh: '解锁先祖神殿、祭司岗位，并开启【人类学 / 狂热信仰】二选一传承分支。', en: 'Unlocks Temples, Priests, and the Anthropology vs Fanaticism choice.' },
     cost: { knowledge: 740, money: 360 },
@@ -189,7 +189,7 @@ export const TECHS: Record<TechId, TechDef> = {
   },
   anthropology: {
     id: 'anthropology',
-    era: 'iron',
+    era: 'medieval',
     name: { zh: '人类学（二选一）', en: 'Anthropology (Exclusive)' },
     desc: {
       zh: '理性考据古文明遗迹：知识产速 +18%，税收收入 +15%（与狂热信仰互斥）。',
@@ -201,7 +201,7 @@ export const TECHS: Record<TechId, TechDef> = {
   },
   fanaticism: {
     id: 'fanaticism',
-    era: 'iron',
+    era: 'medieval',
     name: { zh: '狂热信仰（二选一）', en: 'Fanaticism (Exclusive)' },
     desc: {
       zh: '崇拜上一周目先祖种族：直接继承先祖的核心特质（首局改为全局产能 +8% 与战力 +12%，与人类学互斥）。',
@@ -213,15 +213,15 @@ export const TECHS: Record<TechId, TechDef> = {
   },
   trade_routes: {
     id: 'trade_routes',
-    era: 'iron',
-    name: { zh: '商队航线', en: 'Trade Routes' },
+    era: 'renaissance',
+    name: { zh: '大航海商队航线', en: 'Trade Routes' },
     desc: { zh: '解锁贸易站与自动进出口贸易路线，稳定获取稀缺资源。', en: 'Unlocks Trade Posts and continuous automated Trade Routes.' },
     cost: { knowledge: 840, money: 380 },
     requires: ['trade'],
   },
   governance: {
     id: 'governance',
-    era: 'iron',
+    era: 'medieval',
     name: { zh: '宪政与政体改革', en: 'Governance' },
     desc: { zh: '解锁切换国家政体（专制/民主/寡头/神权/技术官僚），应对不同阶段战略需求。', en: 'Unlocks switching Governments (Autocracy, Democracy, Oligarchy, Theocracy, Technocracy).' },
     cost: { knowledge: 920, money: 420 },
@@ -229,7 +229,7 @@ export const TECHS: Record<TechId, TechDef> = {
   },
   coal_mining: {
     id: 'coal_mining',
-    era: 'industrial',
+    era: 'medieval',
     name: { zh: '深井采煤', en: 'Coal Mining' },
     desc: { zh: '解锁煤矿与煤炭资源，为高炉炼钢与火力发电提供燃料。', en: 'Unlocks Coal Mines and Coal for steel smelting and power.' },
     cost: { knowledge: 960, iron: 85, copper: 75 },
@@ -237,7 +237,7 @@ export const TECHS: Record<TechId, TechDef> = {
   },
   mercenaries: {
     id: 'mercenaries',
-    era: 'industrial',
+    era: 'medieval',
     name: { zh: '雇佣军团', en: 'Mercenaries' },
     desc: { zh: '允许消耗资金立即招募雇佣兵填补兵营空缺（频繁招募价格会临时攀升）。', en: 'Hire Mercenaries with Funds to instantly replenish troops.' },
     cost: { knowledge: 1120, money: 620 },
@@ -245,7 +245,7 @@ export const TECHS: Record<TechId, TechDef> = {
   },
   containerization: {
     id: 'containerization',
-    era: 'industrial',
+    era: 'renaissance',
     name: { zh: '标准货箱', en: 'Crate Logistics' },
     desc: { zh: '解锁堆料场与可自由分配的木质货箱，按需精准撬动单项仓储上限。', en: 'Unlocks Storage Yards and allocatable Crates for targeted cap boosts.' },
     cost: { knowledge: 1220, plywood: 12, iron: 95 },
@@ -253,8 +253,8 @@ export const TECHS: Record<TechId, TechDef> = {
   },
   steel_smelting: {
     id: 'steel_smelting',
-    era: 'industrial',
-    name: { zh: '贝塞麦炼钢法', en: 'Bessemer Steel' },
+    era: 'renaissance',
+    name: { zh: '精炉炼钢法', en: 'Crucible Steel' },
     desc: { zh: '高炉冶炼厂开始消耗铁与煤精炼钢材，并附带微量钛矿副产物！', en: 'Smelters begin refining Iron + Coal into Steel (plus trace Titanium).' },
     cost: { knowledge: 1350, coal: 80, iron: 115 },
     requires: ['coal_mining'],

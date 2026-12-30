@@ -157,6 +157,11 @@ export function EvolutionTab({ state, derived, mutate }: EvolutionTabProps) {
                     <div className="card-head">
                       <span className="card-title">
                         {def.name[lang]}
+                        {spDef && (
+                          <span className="trait-tag mechanic">
+                            {spDef.formBadge[lang]}
+                          </span>
+                        )}
                         {isCleared && (
                           <span className="trait-tag positive">
                             {lang === 'zh' ? '已通关' : 'Cleared'}

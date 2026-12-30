@@ -14,6 +14,8 @@ export type EraId =
   | 'tribal'
   | 'bronze'
   | 'iron'
+  | 'medieval'
+  | 'renaissance'
   | 'industrial'
   | 'modern'
   | 'atomic'
@@ -43,6 +45,7 @@ export type RawResourceId =
   | 'oil'
   | 'uranium'
   | 'knowledge'
+  | 'mutagen'
 
 export type PrimordialResourceId = 'rna' | 'dna'
 
@@ -59,6 +62,8 @@ export type ResourceCost = Partial<Record<ResourceId, number>>
 export type SpeciesId =
   | 'human'
   | 'feline'
+  | 'wolfkin'
+  | 'ursine'
   | 'dryad'
   | 'mycelian'
   | 'avian'
@@ -71,6 +76,12 @@ export type TraitId =
   | 'carnivore'
   | 'claws'
   | 'heat_lazy'
+  | 'pack_hunters'
+  | 'nomadic_scouts'
+  | 'restless_urban'
+  | 'titan_frame'
+  | 'hibernation'
+  | 'heavy_appetite'
   | 'kindling_kindred'
   | 'photosynthetic'
   | 'detritivore'
@@ -164,6 +175,8 @@ export type EvolutionUpgradeId =
   | 'nervous_system'
   | 'lineage_human'
   | 'lineage_feline'
+  | 'lineage_wolfkin'
+  | 'lineage_ursine'
   | 'lineage_avian'
   | 'lineage_dryad'
   | 'lineage_mycelian'
@@ -254,6 +267,8 @@ export type AchievementId =
   | 'mad_first'
   | 'mad_human'
   | 'mad_feline'
+  | 'mad_wolfkin'
+  | 'mad_ursine'
   | 'mad_dryad'
   | 'mad_mycelian'
   | 'mad_avian'
@@ -263,6 +278,109 @@ export type AchievementId =
   | 'pacifist_mad'
   | 'warmonger'
   | 'crispr_pioneer'
+  | 'frontier_empire'
+  | 'wonder_builder'
+  | 'apex_mutant'
+  | 'peaceful_ascension'
+
+// === NEW ORIGINAL SYSTEMS ===
+
+export type TerrainId =
+  | 'capital'
+  | 'plains'
+  | 'forest'
+  | 'hills'
+  | 'geothermal'
+  | 'gene_spring'
+  | 'ruins'
+  | 'beast_lair'
+  | 'coast'
+
+export type TileStatus = 'fog' | 'revealed' | 'claimed' | 'improved'
+
+export interface FrontierTile {
+  x: number
+  y: number
+  terrain: TerrainId
+  status: TileStatus
+  beastStrength: number // > 0 on uncleared beast_lair tiles
+  ruinExcavated: boolean
+}
+
+export type WonderId =
+  | 'stonehenge'
+  | 'pyramids'
+  | 'great_library'
+  | 'grand_forge'
+  | 'grand_lighthouse'
+  | 'crystal_palace'
+  | 'global_nexus'
+  | 'genesis_monument'
+
+export type DedicationId =
+  | 'free_inquiry'
+  | 'monumentality'
+  | 'pen_brush_voice'
+  | 'apex_evolution'
+
+export type PolicyId =
+  | 'enlightenment_act'
+  | 'conscription_act'
+  | 'frontier_charter'
+  | 'mercantile_guild'
+  | 'overclock_furnace'
+  | 'ecological_harmony'
+  | 'artisan_guild'
+  | 'central_granaries'
+  | 'bread_and_circuses'
+  | 'eugenics_program'
+  | 'total_mobilization'
+  | 'wonder_patronage'
+
+export type RelicId =
+  | 'totem_primal'
+  | 'astrolabe_star'
+  | 'codex_lost'
+  | 'ember_heart'
+  | 'amber_crown'
+  | 'seed_vault'
+  | 'obsidian_lens'
+  | 'helix_tablet'
+  | 'titan_anvil'
+  | 'chronicle_quill'
+
+export type MutationId =
+  | 'feral_senses'
+  | 'apex_musculature'
+  | 'armored_carapace'
+  | 'synaptic_density'
+  | 'collective_memory'
+  | 'architect_instinct'
+  | 'thermal_homeostasis'
+  | 'rapid_metabolism'
+  | 'symbiotic_flora'
+  | 'splice_forge_breath'
+  | 'splice_windborne'
+  | 'splice_toxic_resilient'
+
+export interface IdeologyState {
+  orderLiberty: number // -100 (Order) .. +100 (Liberty)
+  harmonyDominion: number // -100 (Harmony) .. +100 (Dominion)
+}
+
+export type DilemmaId =
+  | 'ancient_obelisk'
+  | 'foreign_caravan'
+  | 'deep_mine_vein'
+  | 'plague_outbreak'
+  | 'beast_stampede'
+  | 'prophets_vs_scholars'
+  | 'alchemist_manuscript'
+  | 'geothermal_surge'
+  | 'artisan_petition'
+  | 'meteor_night'
+
+export type PrestigeMode = 'mad' | 'ascension'
 
 export type LogCategory = 'evolution' | 'research' | 'civic' | 'military' | 'event' | 'prestige'
 
@@ -341,14 +459,14 @@ export interface RunState {
   resources: Record<ResourceId, number>
   evolution: Record<EvolutionUpgradeId, number>
   buildings: Record<BuildingId, number>
-  buildingPoweredOff: Partial<Record<BuildingId, number>> // number of instances manually turned off
+  buildingPoweredOff: Partial<Record<BuildingId, number>>
   techs: Partial<Record<TechId, boolean>>
 
   population: number
   popProgress: number
   jobs: Record<JobId, number>
   defaultJob: JobId
-  artisanWeights: Record<CraftResourceId, number> // craft allocation weights among artisans
+  artisanWeights: Record<CraftResourceId, number>
 
   taxRate: number // 0..50
   government: GovId
@@ -366,6 +484,21 @@ export interface RunState {
 
   military: MilitaryState
   foreignPowers: ForeignPower[]
+
+  // === New Civilization & Live Evolution Systems ===
+  mapSeed: number
+  frontier: FrontierTile[]
+  wonders: Partial<Record<WonderId, boolean>>
+  eraScore: number
+  activeDedication: DedicationId | null
+  ideology: IdeologyState
+  activePolicies: PolicyId[]
+  policyCooldownDays: number
+  relics: RelicId[]
+  mutations: Partial<Record<MutationId, boolean>>
+  pendingDilemma: DilemmaId | null
+  seenDilemmas: DilemmaId[]
+  dilemmaCooldownSeconds: number
 
   queue: QueueItem[]
   queuePaused: boolean
@@ -396,6 +529,7 @@ export interface MetaState {
 export interface SettingsState {
   lang: Lang
   theme: ThemeId
+  largeNumbers: boolean
   paused: boolean
   accelerateEnabled: boolean
   acceleratedTimeSeconds: number
@@ -423,13 +557,13 @@ export interface ResourceDerived {
   id: ResourceId
   unlocked: boolean
   disabled: boolean
-  cap: number // Infinity for uncapped crafted materials
+  cap: number // Infinity for uncapped crafted materials / mutagen
   rate: number // net per second
   grossIncome: number
   grossConsume: number
   breakdown: BreakdownItem[]
-  timeToCapSeconds: number | null // null if rate <= 0 or already full or uncapped
-  timeToEmptySeconds: number | null // null if rate >= 0
+  timeToCapSeconds: number | null
+  timeToEmptySeconds: number | null
 }
 
 export interface PowerDerived {
@@ -441,7 +575,7 @@ export interface PowerDerived {
 }
 
 export interface MoraleDerived {
-  current: number // e.g., 105 means 105%
+  current: number
   cap: number
   productionMultiplier: number
   breakdown: BreakdownItem[]
@@ -454,7 +588,7 @@ export interface CostItemCheck {
   cap: number
   missing: number
   exceedsCap: boolean
-  etaSeconds: number | null // null if impossible (rate <= 0 or exceedsCap)
+  etaSeconds: number | null
 }
 
 export interface CostCheck {
@@ -462,6 +596,26 @@ export interface CostCheck {
   blockedByCap: boolean
   maxEtaSeconds: number | null
   items: CostItemCheck[]
+}
+
+export interface FrontierSummary {
+  claimedCount: number
+  improvedCount: number
+  exploredCount: number
+  totalTiles: number
+  popCapBonus: number
+  storageMultBonus: number
+  foodMultBonus: number
+  lumberMultBonus: number
+  metalMultBonus: number
+  moneyMultBonus: number
+  scienceMultBonus: number
+  scienceCapBonus: number
+  powerBonus: number
+  mutagenPerSec: number
+  tradeRoutesBonus: number
+  armyMultBonus: number
+  moraleBonus: number
 }
 
 export interface DerivedSnapshot {
@@ -481,11 +635,17 @@ export interface DerivedSnapshot {
   maxTradeRoutes: number
   usedTradeRoutes: number
   maxQueueLength: number
+  maxPolicySlots: number
   freeCrates: number
   freeContainers: number
   jobMax: Record<JobId, number>
   madRewardPreview: number
+  ascensionRewardPreview: number
   canTriggerMad: boolean
+  canTriggerAscension: boolean
+  wonderCount: number
+  mutationCount: number
   craftBatchSize: Record<CraftResourceId, number>
   activeTraits: TraitId[]
+  frontier: FrontierSummary
 }

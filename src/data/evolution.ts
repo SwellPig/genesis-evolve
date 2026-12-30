@@ -32,6 +32,8 @@ export const EVOLUTION_ORDER: EvolutionUpgradeId[] = [
   'multicellular',
   'nervous_system',
   'lineage_human',
+  'lineage_wolfkin',
+  'lineage_ursine',
   'lineage_feline',
   'lineage_avian',
   'lineage_dryad',
@@ -48,6 +50,8 @@ const METABOLIC_BRANCHES: EvolutionUpgradeId[] = [
 
 const LINEAGE_CHOICES: EvolutionUpgradeId[] = [
   'lineage_human',
+  'lineage_wolfkin',
+  'lineage_ursine',
   'lineage_feline',
   'lineage_avian',
   'lineage_dryad',
@@ -112,7 +116,7 @@ export const EVOLUTION_UPGRADES: Record<EvolutionUpgradeId, EvolutionUpgradeDef>
   mitosis: {
     id: 'mitosis',
     name: { zh: '有丝分裂', en: 'Mitosis' },
-    desc: { zh: '细胞器与细胞核效率额外 +50%，并解锁营养谱系分化。', en: '+50% Organelle & Nucleus efficiency; unlocks metabolic branches.' },
+    desc: { zh: '细胞器与细胞核效率额外 +50%，并解锁生命演化谱系分化。', en: '+50% Organelle & Nucleus efficiency; unlocks metabolic branches.' },
     flavor: {
       zh: '精准的染色体分裂让生命得以指数级繁衍与试错。',
       en: 'Ordered chromosome division lets lineages multiply and experiment rapidly.',
@@ -123,14 +127,14 @@ export const EVOLUTION_UPGRADES: Record<EvolutionUpgradeId, EvolutionUpgradeDef>
   },
   branch_phagocytosis: {
     id: 'branch_phagocytosis',
-    name: { zh: '吞噬演化（动物谱系）', en: 'Phagocytosis (Animalia)' },
+    name: { zh: '吞噬演化（人型 / 走兽 / 飞禽谱系）', en: 'Phagocytosis (Human & Beasts)' },
     desc: {
-      zh: '三选一谱系：通往智人、绒爪族或翼族。',
-      en: 'Exclusive branch: leads to Human, Cath, or Avian species.',
+      zh: '三选一谱系：通往【智人】【苍狼族】【磐熊族】【绒爪族】或【翼族】。',
+      en: 'Exclusive branch: leads to Human, Wolfkin, Ursine, Cath, or Avian.',
     },
     flavor: {
-      zh: '主动追逐并吞噬其他有机物，肌肉、感官与野心由此萌芽。',
-      en: 'Pursuing and engulfing other organisms sparks muscle, senses, and ambition.',
+      zh: '主动追逐并吞噬其他有机物，骨骼、利爪、羽翼与智慧由此萌芽。',
+      en: 'Pursuing other organisms sparks bone, claw, wing, and ambition.',
     },
     repeatable: false,
     baseCost: { dna: 85 },
@@ -139,9 +143,9 @@ export const EVOLUTION_UPGRADES: Record<EvolutionUpgradeId, EvolutionUpgradeDef>
   },
   branch_photosynthesis: {
     id: 'branch_photosynthesis',
-    name: { zh: '光合演化（植物谱系）', en: 'Photosynthesis (Flora)' },
+    name: { zh: '光合演化（植灵谱系）', en: 'Photosynthesis (Flora)' },
     desc: {
-      zh: '三选一谱系：通往无需木材与胶合板的森灵族。',
+      zh: '三选一谱系：通往无需木材与胶合板的【森灵族】。',
       en: 'Exclusive branch: leads to the lumber-free Dryad species.',
     },
     flavor: {
@@ -155,9 +159,9 @@ export const EVOLUTION_UPGRADES: Record<EvolutionUpgradeId, EvolutionUpgradeDef>
   },
   branch_saprotrophy: {
     id: 'branch_saprotrophy',
-    name: { zh: '腐生与化能演化（真菌/熔岩谱系）', en: 'Chemosynthesis (Fungal/Thermal)' },
+    name: { zh: '腐生与热泉演化（菌灵 / 龙兽谱系）', en: 'Chemosynthesis (Fungal & Draconic)' },
     desc: {
-      zh: '三选一谱系：通往菌裔（被动供粮）或熔鳞族（免燃冶炼）。',
+      zh: '三选一谱系：通往【菌裔】（被动供粮）或【熔鳞族】（免燃龙炎高炉）。',
       en: 'Exclusive branch: leads to Mycelian (passive food) or Salamander (fuel-free smelters).',
     },
     flavor: {
@@ -174,7 +178,7 @@ export const EVOLUTION_UPGRADES: Record<EvolutionUpgradeId, EvolutionUpgradeDef>
     name: { zh: '多细胞聚合', en: 'Multicellularity' },
     desc: { zh: 'RNA 与 DNA 上限 +60，自动产速 +40%。', en: '+60 RNA & DNA cap, +40% primordial output.' },
     flavor: {
-      zh: '数以亿计的细胞放弃各自为战，分化出骨骼、表皮与脉络。',
+      zh: '数以亿计的细胞放弃各自为战，分化出骨骼、利齿、毛皮与脉络。',
       en: 'Billions of cells specialize into tissues, structure, and shared purpose.',
     },
     repeatable: false,
@@ -184,9 +188,9 @@ export const EVOLUTION_UPGRADES: Record<EvolutionUpgradeId, EvolutionUpgradeDef>
   nervous_system: {
     id: 'nervous_system',
     name: { zh: '中枢神经系统', en: 'Central Nervous System' },
-    desc: { zh: '解锁具体种族演化方向，开启智慧之门。', en: 'Unlocks specific species lineage choices before Sentience.' },
+    desc: { zh: '解锁最终种族形态分化（成人、成兽或灵裔），开启智慧之门。', en: 'Unlocks species morphology choices (Human, Beast, or Spirit) before Sentience.' },
     flavor: {
-      zh: '电信号在突触间交织成网，记忆与因果推理首次出现于星球之上。',
+      zh: '电信号在突触间交织成网，记忆、语言与因果推理首次出现于星球之上。',
       en: 'Bio-electric impulses weave memory and causal thought for the first time.',
     },
     repeatable: false,
@@ -195,9 +199,9 @@ export const EVOLUTION_UPGRADES: Record<EvolutionUpgradeId, EvolutionUpgradeDef>
   },
   lineage_human: {
     id: 'lineage_human',
-    name: { zh: '演化分支：智人（均衡科研）', en: 'Lineage: Human (Balanced)' },
+    name: { zh: '演化形态：智人（人型 · 科研基建）', en: 'Morph: Human (Balanced Scholar)' },
     desc: {
-      zh: '定型为智人：知识 +12%、建筑递增 -0.005、士兵训练略慢。',
+      zh: '演化为直立智人：知识 +12%、建筑递增 -0.005、士兵训练略慢。',
       en: 'Evolve into Humans: +12% Knowledge, -0.005 Cost Creep, slower troop training.',
     },
     flavor: {
@@ -205,16 +209,50 @@ export const EVOLUTION_UPGRADES: Record<EvolutionUpgradeId, EvolutionUpgradeDef>
       en: 'Freed hands grasp flint while eyes fix on horizons yet unseen.',
     },
     repeatable: false,
-    baseCost: { dna: 175 },
+    baseCost: { dna: 170 },
     requires: ['nervous_system', 'branch_phagocytosis'],
     excludes: LINEAGE_CHOICES.filter((l) => l !== 'lineage_human'),
     unlocksSpecies: 'human',
   },
+  lineage_wolfkin: {
+    id: 'lineage_wolfkin',
+    name: { zh: '演化形态：苍狼族（兽型 · 拓荒群猎）', en: 'Morph: Wolfkin (Frontier Pack)' },
+    desc: {
+      zh: '演化为苍狼兽族：领土勘探费 -35%、每格领土 +1.5% 全产能、清剿巨兽 +35% 基因原液！',
+      en: 'Evolve into Wolfkin: -35% map exploration cost, +1.5% output per tile, +35% Beast Lair Mutagen!',
+    },
+    flavor: {
+      zh: '苍原之上狼嚎贯野，斥候骑手与猎群以风的速度丈量整座大陆。',
+      en: 'Howls echo across the steppe as scouts and war-packs claim the continent.',
+    },
+    repeatable: false,
+    baseCost: { dna: 170 },
+    requires: ['nervous_system', 'branch_phagocytosis'],
+    excludes: LINEAGE_CHOICES.filter((l) => l !== 'lineage_wolfkin'),
+    unlocksSpecies: 'wolfkin',
+  },
+  lineage_ursine: {
+    id: 'lineage_ursine',
+    name: { zh: '演化形态：磐熊族（兽型 · 巨力奇观）', en: 'Morph: Ursine (Titan Builder)' },
+    desc: {
+      zh: '演化为磐熊巨兽：全仓储上限 +30%、矿石采掘 +25%、奇观成本 -12%、冬季冬眠免饥荒！',
+      en: 'Evolve into Ursine: +30% storage caps, +25% stone/ore, -12% Wonder costs, winter hibernation!',
+    },
+    flavor: {
+      zh: '如岩峰般矗立的巨兽肩扛花岗岩，立誓筑起跨越千年的不朽奇观。',
+      en: 'Mountain-shouldered titans hoist granite blocks to raise timeless wonders.',
+    },
+    repeatable: false,
+    baseCost: { dna: 170 },
+    requires: ['nervous_system', 'branch_phagocytosis'],
+    excludes: LINEAGE_CHOICES.filter((l) => l !== 'lineage_ursine'),
+    unlocksSpecies: 'ursine',
+  },
   lineage_feline: {
     id: 'lineage_feline',
-    name: { zh: '演化分支：绒爪族（肉食猎手）', en: 'Lineage: Cath (Carnivore)' },
+    name: { zh: '演化形态：绒爪族（兽型 · 肉食猎手）', en: 'Morph: Cath (Carnivore)' },
     desc: {
-      zh: '定型为绒爪族：无农场/闲置即猎手、食物腐败需熏肉房、战力 +25%。',
+      zh: '演化为绒爪猫兽：无农场/闲置即猎手、食物腐败需熏肉房、战力 +25%。',
       en: 'Evolve into Cath: no farms (idle citizens hunt), spoiling food, +25% army power.',
     },
     flavor: {
@@ -222,16 +260,16 @@ export const EVOLUTION_UPGRADES: Record<EvolutionUpgradeId, EvolutionUpgradeDef>
       en: 'Slit eyes glow at dusk as hunting prides forge a martial order.',
     },
     repeatable: false,
-    baseCost: { dna: 175 },
+    baseCost: { dna: 170 },
     requires: ['nervous_system', 'branch_phagocytosis'],
     excludes: LINEAGE_CHOICES.filter((l) => l !== 'lineage_feline'),
     unlocksSpecies: 'feline',
   },
   lineage_avian: {
     id: 'lineage_avian',
-    name: { zh: '演化分支：翼族（黏土商贸）', en: 'Lineage: Avian (Trade Winds)' },
+    name: { zh: '演化形态：翼族（羽兽 · 黏土商贸）', en: 'Morph: Avian (Trade Winds)' },
     desc: {
-      zh: '定型为翼族：无需水泥、黏土直接烧砖、贸易路线 +20%、基础仓储 -10%。',
+      zh: '演化为翼族飞禽：无需水泥、黏土直接烧砖、贸易路线 +20%、基础仓储 -10%。',
       en: 'Evolve into Avians: no cement needed, clay bricks, +20% trade, -10% base caps.',
     },
     flavor: {
@@ -239,16 +277,16 @@ export const EVOLUTION_UPGRADES: Record<EvolutionUpgradeId, EvolutionUpgradeDef>
       en: 'Feathered wings ride canyon thermals, linking cliffside citadels by trade.',
     },
     repeatable: false,
-    baseCost: { dna: 175 },
+    baseCost: { dna: 170 },
     requires: ['nervous_system', 'branch_phagocytosis'],
     excludes: LINEAGE_CHOICES.filter((l) => l !== 'lineage_avian'),
     unlocksSpecies: 'avian',
   },
   lineage_dryad: {
     id: 'lineage_dryad',
-    name: { zh: '演化分支：森灵族（零木材/琥珀）', en: 'Lineage: Dryad (No Lumber)' },
+    name: { zh: '演化形态：森灵族（植灵 · 零木材）', en: 'Morph: Dryad (No Lumber)' },
     desc: {
-      zh: '定型为森灵族：彻底移除木材与胶合板，采琥珀代石、晴天 +15%。',
+      zh: '演化为森灵族：彻底移除木材与胶合板，采琥珀代石、晴天 +15%。',
       en: 'Evolve into Dryads: eliminates Lumber & Plywood, harvests Amber, +15% Sunny bonus.',
     },
     flavor: {
@@ -256,16 +294,16 @@ export const EVOLUTION_UPGRADES: Record<EvolutionUpgradeId, EvolutionUpgradeDef>
       en: 'Ancient roots answer one another as the forest awakens into civilization.',
     },
     repeatable: false,
-    baseCost: { dna: 175 },
+    baseCost: { dna: 170 },
     requires: ['nervous_system', 'branch_photosynthesis'],
     excludes: LINEAGE_CHOICES.filter((l) => l !== 'lineage_dryad'),
     unlocksSpecies: 'dryad',
   },
   lineage_mycelian: {
     id: 'lineage_mycelian',
-    name: { zh: '演化分支：菌裔（堆肥重工）', en: 'Lineage: Mycelian (Passive Food)' },
+    name: { zh: '演化形态：菌裔（菌灵 · 堆肥重工）', en: 'Morph: Mycelian (Passive Food)' },
     desc: {
-      zh: '定型为菌裔：无农夫、堆肥池被动产粮、工业设施 +25%、喜阴雨。',
+      zh: '演化为菌裔：无农夫、堆肥池被动产粮、工业设施 +25%、喜阴雨。',
       en: 'Evolve into Mycelians: passive food via Compost Heaps, +25% heavy industry.',
     },
     flavor: {
@@ -273,16 +311,16 @@ export const EVOLUTION_UPGRADES: Record<EvolutionUpgradeId, EvolutionUpgradeDef>
       en: 'Miles of subterranean hyphae fuse into a patient, industrious collective.',
     },
     repeatable: false,
-    baseCost: { dna: 175 },
+    baseCost: { dna: 170 },
     requires: ['nervous_system', 'branch_saprotrophy'],
     excludes: LINEAGE_CHOICES.filter((l) => l !== 'lineage_mycelian'),
     unlocksSpecies: 'mycelian',
   },
   lineage_salamander: {
     id: 'lineage_salamander',
-    name: { zh: '演化分支：熔鳞族（免燃高炉）', en: 'Lineage: Salamander (Forge Breath)' },
+    name: { zh: '演化形态：熔鳞族（龙兽 · 免燃高炉）', en: 'Morph: Salamander (Forge Breath)' },
     desc: {
-      zh: '定型为熔鳞族：冶炼厂免燃料且炼钢 +25%、采岩纤代木、冬季畏寒。',
+      zh: '演化为熔鳞龙兽：冶炼厂免燃料且炼钢 +25%、采岩纤代木、冬季畏寒。',
       en: 'Evolve into Salamanders: fuel-free smelters (+25% steel), fireproof scales, cold-blooded.',
     },
     flavor: {
@@ -290,24 +328,24 @@ export const EVOLUTION_UPGRADES: Record<EvolutionUpgradeId, EvolutionUpgradeDef>
       en: 'Fiery breath rises from basalt rifts—born masters of the forge.',
     },
     repeatable: false,
-    baseCost: { dna: 175 },
+    baseCost: { dna: 170 },
     requires: ['nervous_system', 'branch_saprotrophy'],
     excludes: LINEAGE_CHOICES.filter((l) => l !== 'lineage_salamander'),
     unlocksSpecies: 'salamander',
   },
   sentience: {
     id: 'sentience',
-    name: { zh: '智慧觉醒（进入文明纪元）', en: 'Sentience (Enter Civilization)' },
+    name: { zh: '智慧觉醒（开启文明纪元与世界版图）', en: 'Sentience (Found Civilization)' },
     desc: {
-      zh: '点燃文明第一束星火！结束原始演化阶段，建立定居点并开启城建、科技与市政。',
-      en: 'Ignite the spark of civilization! Leave the primordial stage and found your settlement.',
+      zh: '点燃文明第一束星火！结束原始演化，踏上 5×5 大陆版图，开启领土开拓、奇观建造、思潮法令与血脉持续进化！',
+      en: 'Ignite civilization! Enter the 5×5 continental map, construct World Wonders, enact Policies, and continue evolving your bloodline!',
     },
     flavor: {
-      zh: '某个普通的夜晚，一位先驱抬头凝望星河，第一次问出了“我们是谁”。',
-      en: 'On an ordinary night, one pioneer looked at the stars and asked, "Who are we?"',
+      zh: '某个普通的夜晚，一位先驱抬头凝望星河，第一次在岩壁上刻下族群的名字。',
+      en: 'On an ordinary night, a pioneer gazed at the stars and carved their tribe’s name in stone.',
     },
     repeatable: false,
-    baseCost: { dna: 210 },
+    baseCost: { dna: 200 },
     requiresAny: LINEAGE_CHOICES,
     triggersSentience: true,
   },

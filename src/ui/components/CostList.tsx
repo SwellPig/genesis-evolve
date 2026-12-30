@@ -30,7 +30,15 @@ export function CostList({ check, species, lang }: CostListProps) {
           >
             <span>{getResourceName(item.resource, species, lang)}</span>
             <strong>{formatNum(item.required, 0)}</strong>
-            {item.exceedsCap && <span>!</span>}
+            {item.exceedsCap ? (
+              <span>{lang === 'zh' ? '超仓!' : 'CAP!'}</span>
+            ) : item.missing > 0 ? (
+              <span className="deficit-tag">
+                {lang === 'zh'
+                  ? `缺${formatNum(item.missing, 0)}`
+                  : `-${formatNum(item.missing, 0)}`}
+              </span>
+            ) : null}
           </span>
         )
       })}

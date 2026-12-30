@@ -1,6 +1,8 @@
 import { BUILDING_ORDER } from '../data/buildings'
 import { EVOLUTION_ORDER } from '../data/evolution'
+import { generateFrontierMap } from '../data/frontier'
 import { JOB_ORDER } from '../data/jobs'
+import { MUTATIONS } from '../data/mutations'
 import { ALL_RESOURCE_IDS, RAW_RESOURCE_IDS, RESOURCES } from '../data/resources'
 import { SPECIES } from '../data/species'
 import type {
@@ -13,15 +15,19 @@ import type {
   LocalizedText,
   LogCategory,
   MetaState,
+  MutationId,
+  PolicyId,
   RawResourceId,
+  RelicId,
   ResourceId,
   RunState,
   SettingsState,
   TraitId,
+  WonderId,
 } from './types'
 
-export const SAVE_VERSION = 1
-export const MAX_LOGS = 120
+export const SAVE_VERSION = 2
+export const MAX_LOGS = 140
 export const MAX_ACCEL_BANK_SECONDS = 8 * 3600
 
 export function createInitialForeignPowers(): ForeignPower[] {
@@ -87,6 +93,8 @@ export function createInitialRunState(
     }
   }
 
+  const mapSeed = (now ^ 0x5f3759df) >>> 0
+
   return {
     stage: 'primordial',
     species: null,
@@ -150,12 +158,29 @@ export function createInitialRunState(
     },
     foreignPowers: createInitialForeignPowers(),
 
+    mapSeed,
+    frontier: generateFrontierMap(mapSeed),
+    wonders: {},
+    eraScore: 0,
+    activeDedication: null,
+    ideology: {
+      orderLiberty: 0,
+      harmonyDominion: 0,
+    },
+    activePolicies: [],
+    policyCooldownDays: 0,
+    relics: [],
+    mutations: {},
+    pendingDilemma: null,
+    seenDilemmas: [],
+    dilemmaCooldownSeconds: 95,
+
     queue: [],
     queuePaused: false,
 
     totalKnowledgeSpent: 0,
     madArmed: false,
-    eventCooldownSeconds: 140,
+    eventCooldownSeconds: 150,
     activeEventBuff: null,
   }
 }
@@ -177,6 +202,7 @@ export function createInitialSettings(): SettingsState {
   return {
     lang: 'zh',
     theme: 'obsidian',
+    largeNumbers: false,
     paused: false,
     accelerateEnabled: false,
     acceleratedTimeSeconds: 0,
@@ -230,6 +256,14 @@ export function getActiveTraits(state: GameState): TraitId[] {
   if (state.run.inheritedTrait && !traits.includes(state.run.inheritedTrait)) {
     traits.push(state.run.inheritedTrait)
   }
+  // Chimera live mutations dynamically grant their spliced traits!
+  for (const [mid, active] of Object.entries(state.run.mutations) as [MutationId, boolean][]) {
+    if (!active) continue
+    const granted = MUTATIONS[mid]?.grantsTrait
+    if (granted && !traits.includes(granted)) {
+      traits.push(granted)
+    }
+  }
   return traits
 }
 
@@ -239,6 +273,22 @@ export function hasTrait(state: GameState, trait: TraitId): boolean {
 
 export function hasChallenge(state: GameState, gene: ChallengeGeneId): boolean {
   return state.run.activeChallenges.includes(gene)
+}
+
+export function hasPolicy(state: GameState, id: PolicyId): boolean {
+  return state.run.activePolicies.includes(id)
+}
+
+export function hasWonder(state: GameState, id: WonderId): boolean {
+  return Boolean(state.run.wonders[id])
+}
+
+export function hasRelic(state: GameState, id: RelicId): boolean {
+  return state.run.relics.includes(id)
+}
+
+export function hasMutation(state: GameState, id: MutationId): boolean {
+  return Boolean(state.run.mutations[id])
 }
 
 export function cloneState(state: GameState): GameState {

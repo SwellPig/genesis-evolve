@@ -14,7 +14,7 @@ export interface ResourceDef {
   name: LocalizedText
   desc: LocalizedText
   baseCap: number
-  basePrice?: number // market base price for raw tradeable resources
+  basePrice?: number
   tradeable?: boolean
   crateBonus?: number
   containerBonus?: number
@@ -39,6 +39,7 @@ export const RAW_RESOURCE_IDS: RawResourceId[] = [
   'oil',
   'uranium',
   'knowledge',
+  'mutagen',
 ]
 
 export const CRAFT_RESOURCE_IDS: CraftResourceId[] = [
@@ -71,7 +72,7 @@ export const RESOURCES: Record<ResourceId, ResourceDef> = {
     group: 'primordial',
     name: { zh: 'DNA 双螺旋', en: 'DNA' },
     desc: {
-      zh: '更稳定的遗传蓝图，驱动复杂细胞结构与生命演化。',
+      zh: '更稳定的遗传蓝图，驱动复杂细胞结构与人/兽生命分支演化。',
       en: 'Stable double-helix blueprint driving cellular complexity and evolution.',
     },
     baseCap: 50,
@@ -82,7 +83,7 @@ export const RESOURCES: Record<ResourceId, ResourceDef> = {
     group: 'raw',
     name: { zh: '资金', en: 'Funds' },
     desc: {
-      zh: '由税收、贸易与金融体系流通的通用货币。',
+      zh: '由税收、商港贸易与金融体系流通的通用货币。',
       en: 'General currency generated through taxation, trade, and finance.',
     },
     baseCap: 1000,
@@ -124,8 +125,8 @@ export const RESOURCES: Record<ResourceId, ResourceDef> = {
     group: 'raw',
     name: { zh: '石材', en: 'Stone' },
     desc: {
-      zh: '开采自岩层的坚固建材，也是水泥与砖石的原料。',
-      en: 'Quarried rock used for masonry, cement, and heavy structures.',
+      zh: '开采自岩层的坚固建材，也是奇观、水泥与砖石的原料。',
+      en: 'Quarried rock used for wonders, masonry, cement, and heavy structures.',
     },
     baseCap: 220,
     basePrice: 2.0,
@@ -214,7 +215,7 @@ export const RESOURCES: Record<ResourceId, ResourceDef> = {
     group: 'raw',
     name: { zh: '铝', en: 'Aluminium' },
     desc: {
-      zh: '由精炼厂提炼的轻质金属，可用于压制金属板与航空器外壳。',
+      zh: '由精炼厂提炼的轻质金属，可用于压制金属板与精密工程。',
       en: 'Lightweight refined metal used for sheet metal and advanced engineering.',
     },
     baseCap: 90,
@@ -230,7 +231,7 @@ export const RESOURCES: Record<ResourceId, ResourceDef> = {
     name: { zh: '钛', en: 'Titanium' },
     desc: {
       zh: '耐高温高强度特种金属，早期作为炼钢副产物少量产出，后期由工厂规模提炼。',
-      en: 'High-grade aerospace metal obtained as steel byproduct and later factory-refined.',
+      en: 'High-grade metal obtained as steel byproduct and later factory-refined.',
     },
     baseCap: 70,
     basePrice: 36.0,
@@ -244,7 +245,7 @@ export const RESOURCES: Record<ResourceId, ResourceDef> = {
     group: 'raw',
     name: { zh: '石油', en: 'Oil' },
     desc: {
-      zh: '现代化工、燃油发电与火箭燃料的液体能源。',
+      zh: '现代化工、燃油发电与火箭推进剂的液体能源。',
       en: 'Liquid hydrocarbon fueling oil power plants, factories, and rockets.',
     },
     baseCap: 100,
@@ -274,12 +275,24 @@ export const RESOURCES: Record<ResourceId, ResourceDef> = {
     group: 'raw',
     name: { zh: '知识', en: 'Knowledge' },
     desc: {
-      zh: '文明集体智慧的结晶，用于解锁科技、政体与基因奥秘。',
+      zh: '文明集体智慧的结晶，用于解锁时代科技、奇观与基因奥秘。',
       en: 'Accumulated scientific insight required to unlock technologies and genetics.',
     },
     baseCap: 120,
     tradeable: false,
     colorToken: 'var(--res-science)',
+  },
+  mutagen: {
+    id: 'mutagen',
+    group: 'raw',
+    name: { zh: '基因原液', en: 'Mutagen' },
+    desc: {
+      zh: '从领土基因泉眼、巨兽巢穴清剿与远古遗迹中获取的活体进化精华（无上限），用于局内【血脉演化工坊】实时解锁新突变与跨物种嫁接！',
+      en: 'Uncapped evolutionary essence harvested from Gene Springs, Beast Lairs, and Ruins—spent in the live Mutation Lab!',
+    },
+    baseCap: Infinity,
+    tradeable: false,
+    colorToken: 'var(--res-mutagen)',
   },
   plywood: {
     id: 'plywood',
@@ -298,8 +311,8 @@ export const RESOURCES: Record<ResourceId, ResourceDef> = {
     group: 'craft',
     name: { zh: '砖块', en: 'Brick' },
     desc: {
-      zh: '窑烧成型的规整砖石，用于高阶建筑，无仓储上限。',
-      en: 'Kiln-fired masonry blocks used in durable construction. No storage cap.',
+      zh: '窑烧成型的规整砖石，用于奇观与高阶建筑，无仓储上限。',
+      en: 'Kiln-fired masonry blocks used in wonders and durable construction. No storage cap.',
     },
     baseCap: Infinity,
     craftRecipe: { cement: 25, stone: 30 },

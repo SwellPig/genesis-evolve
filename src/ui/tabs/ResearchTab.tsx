@@ -13,7 +13,16 @@ interface ResearchTabProps {
   mutate: (fn: (s: GameState) => void) => void
 }
 
-const ERAS: EraId[] = ['tribal', 'bronze', 'iron', 'industrial', 'modern', 'atomic']
+const ERAS: EraId[] = [
+  'tribal',
+  'bronze',
+  'iron',
+  'medieval',
+  'renaissance',
+  'industrial',
+  'modern',
+  'atomic',
+]
 
 export function ResearchTab({ state, derived, mutate }: ResearchTabProps) {
   const [showCompleted, setShowCompleted] = useState(false)

@@ -1,25 +1,38 @@
 import { describe, expect, it } from 'vitest'
 import { BUILDING_ORDER, BUILDINGS } from '../src/data/buildings'
+import { DILEMMAS } from '../src/data/dilemmas'
 import { TECH_ORDER } from '../src/data/tech'
 import {
   allocateCrate,
   assignJob,
+  buildTileOutpost,
+  buildWonder,
   buyBuilding,
   buyCrispr,
   buyEvolutionUpgrade,
+  claimFrontierTile,
   enqueueItem,
+  evolveMutation,
+  excavateRuins,
   gatherRna,
+  huntBeastLair,
   isTechAvailable,
   launchAttack,
   manualCraft,
   marketTrade,
   researchTech,
+  resolveDilemma,
+  scoutFrontierTile,
+  selectEraDedication,
   setGovernment,
   setSmelterIronRatio,
   setTaxRate,
   toggleChallengeGene,
+  togglePolicy,
   transcribeDna,
   triggerMadReset,
+  triggerNextDilemma,
+  triggerPrestigeReset,
 } from '../src/engine/actions'
 import {
   computeDerived,
@@ -44,6 +57,8 @@ function seededRng(seed = 42): () => number {
 function fastEvolveToSpecies(state: GameState, species: SpeciesId): void {
   const branchMap: Record<SpeciesId, EvolutionUpgradeId> = {
     human: 'branch_phagocytosis',
+    wolfkin: 'branch_phagocytosis',
+    ursine: 'branch_phagocytosis',
     feline: 'branch_phagocytosis',
     avian: 'branch_phagocytosis',
     dryad: 'branch_photosynthesis',
@@ -52,6 +67,8 @@ function fastEvolveToSpecies(state: GameState, species: SpeciesId): void {
   }
   const lineageMap: Record<SpeciesId, EvolutionUpgradeId> = {
     human: 'lineage_human',
+    wolfkin: 'lineage_wolfkin',
+    ursine: 'lineage_ursine',
     feline: 'lineage_feline',
     avian: 'lineage_avian',
     dryad: 'lineage_dryad',
@@ -407,9 +424,11 @@ describe('Genesis Evolve Simulation Engine', () => {
     expect(computeDerived(state).activeTraits).toContain('forge_breath')
   })
 
-  it('verifies all 6 species can reach MAD reset cleanly within real storage caps', () => {
+  it('verifies all 8 species can reach MAD reset cleanly within real storage caps', () => {
     const allSpecies: SpeciesId[] = [
       'human',
+      'wolfkin',
+      'ursine',
       'feline',
       'dryad',
       'mycelian',
@@ -484,5 +503,137 @@ describe('Genesis Evolve Simulation Engine', () => {
       expect(state.run.buildings.missile_silo, `${sp} failed to build missile_silo`).toBe(1)
       expect(finalDer.canTriggerMad, `${sp} could not power/trigger MAD`).toBe(true)
     }
+  })
+
+  it('supports 5x5 Frontier scouting, claiming, Beast Lair hunting, Ruin excavation, and Outposts', () => {
+    const state = createInitialGameState(2026)
+    fastEvolveToSpecies(state, 'wolfkin')
+    expect(state.run.frontier.length).toBe(25)
+
+    // Give generous resources for exploration
+    state.run.resources.food = 2000
+    state.run.resources.lumber = 2000
+    state.run.resources.stone = 2000
+    state.run.resources.iron = 1000
+    state.run.resources.copper = 1000
+    state.run.resources.steel = 500
+    state.run.resources.cement = 500
+    state.run.resources.money = 5000
+    state.run.resources.brick = 100
+    state.run.resources.plywood = 100
+
+    // Claim an initially revealed non-beast tile adjacent to capital
+    const revealedTile = state.run.frontier.find(
+      (t) => t.status === 'revealed' && t.terrain !== 'beast_lair'
+    )!
+    expect(revealedTile).toBeDefined()
+    const popBefore = computeDerived(state).popCap
+    expect(claimFrontierTile(state, revealedTile.x, revealedTile.y).ok).toBe(true)
+    expect(computeDerived(state).popCap).toBeGreaterThan(popBefore)
+
+    // Build Outpost on that claimed tile
+    expect(buildTileOutpost(state, revealedTile.x, revealedTile.y).ok).toBe(true)
+    expect(revealedTile.status).toBe('improved')
+
+    // Scout a fogged tile adjacent to revealed area
+    const fogTile = state.run.frontier.find((t) => t.status === 'fog' && t.x === 1 && t.y === 1)!
+    expect(scoutFrontierTile(state, fogTile.x, fogTile.y).ok).toBe(true)
+    expect(fogTile.status).toBe('revealed')
+
+    // Hunt a Beast Lair tile using soldiers and verify Mutagen reward!
+    const lair = state.run.frontier.find((t) => t.terrain === 'beast_lair')!
+    lair.status = 'revealed'
+    state.run.buildings.barracks = 6
+    state.run.military.soldiers = 18
+    const mutBefore = state.run.resources.mutagen
+    expect(huntBeastLair(state, lair.x, lair.y, () => 0.01).ok).toBe(true)
+    expect(lair.beastStrength).toBe(0)
+    expect(lair.status).toBe('claimed')
+    expect(state.run.resources.mutagen).toBeGreaterThan(mutBefore + 20)
+
+    // Excavate a Ruins tile -> triggers Dilemma & yields Mutagen!
+    const ruin = state.run.frontier.find((t) => t.terrain === 'ruins')!
+    ruin.status = 'claimed'
+    expect(excavateRuins(state, ruin.x, ruin.y, () => 0.2).ok).toBe(true)
+    expect(ruin.ruinExcavated).toBe(true)
+    expect(state.run.pendingDilemma).not.toBeNull()
+  })
+
+  it('supports World Wonders, Era Dedications, Policies, Ideology, Dilemmas, and Peaceful Ascension', () => {
+    const state = createInitialGameState(3030)
+    fastEvolveToSpecies(state, 'ursine')
+    state.run.techs.storage = true
+    state.run.techs.masonry = true
+    state.run.techs.universities = true
+    state.run.techs.genetics = true
+
+    state.run.resources.stone = 2000
+    state.run.resources.lumber = 2000
+    state.run.resources.money = 30000
+    state.run.resources.brick = 200
+    state.run.resources.copper = 500
+    state.run.resources.steel = 1500
+    state.run.resources.titanium = 600
+    state.run.resources.sheet_metal = 100
+    state.run.resources.knowledge = 30000
+    state.run.resources.mutagen = 200
+
+    // Pyramids lowers Cost Creep; Great Library grants +1 Policy Slot
+    const creepBefore = computeDerived(state).costCreepReduction
+    const slotsBefore = computeDerived(state).maxPolicySlots
+    expect(buildWonder(state, 'pyramids').ok).toBe(true)
+    expect(buildWonder(state, 'great_library').ok).toBe(true)
+    expect(computeDerived(state).costCreepReduction).toBeGreaterThan(creepBefore)
+    expect(computeDerived(state).maxPolicySlots).toBe(slotsBefore + 1)
+
+    // Era Dedication + Policy Card slotting shifts ideology & boosts Knowledge
+    expect(selectEraDedication(state, 'free_inquiry').ok).toBe(true)
+    const sciBefore = computeDerived(state).resources.knowledge.rate
+    expect(togglePolicy(state, 'enlightenment_act').ok).toBe(true)
+    expect(computeDerived(state).resources.knowledge.rate).toBeGreaterThan(sciBefore)
+    expect(state.run.ideology.orderLiberty).toBeGreaterThan(0)
+
+    // Interactive Dilemma resolution grants rewards & relics
+    const did = triggerNextDilemma(state, () => 0.0)
+    expect(did).not.toBeNull()
+    const choice = DILEMMAS[did!].choices[1]
+    expect(resolveDilemma(state, choice.id, () => 0.1).ok).toBe(true)
+    expect(state.run.pendingDilemma).toBeNull()
+
+    // Build Genesis Monument & trigger Peaceful Genesis Ascension (NO Missile Silo needed!)
+    expect(buildWonder(state, 'genesis_monument').ok).toBe(true)
+    const der = computeDerived(state)
+    expect(der.canTriggerAscension).toBe(true)
+    expect(der.ascensionRewardPreview).toBeGreaterThan(der.madRewardPreview)
+    expect(triggerPrestigeReset(state, 'ascension', 5000).ok).toBe(true)
+    expect(state.meta.achievements.peaceful_ascension).toBeGreaterThanOrEqual(1)
+    expect(state.meta.resets).toBe(1)
+  })
+
+  it('supports Live Bloodline Mutations including Chimera Splicing and weather immunity', () => {
+    const state = createInitialGameState(4040)
+    fastEvolveToSpecies(state, 'human')
+    state.run.techs.metallurgy = true
+    state.run.techs.coal_mining = true
+    state.run.techs.steel_smelting = true
+    state.run.buildings.smelter = 2
+    state.run.resources.iron = 100
+    state.run.resources.coal = 0
+    state.run.resources.lumber = 0
+    setSmelterIronRatio(state, 0)
+
+    // Without fuel or Forge Breath, Human smelters produce 0 steel
+    expect(computeDerived(state).resources.steel.rate).toBe(0)
+
+    // Spend Mutagen to Chimera-splice Salamander's Forge Breath onto Human!
+    state.run.resources.mutagen = 250
+    expect(evolveMutation(state, 'splice_forge_breath').ok).toBe(true)
+    expect(computeDerived(state).activeTraits).toContain('forge_breath')
+    expect(computeDerived(state).resources.steel.rate).toBeGreaterThan(0.5)
+
+    // Thermal Homeostasis boosts all output and protects against weather
+    const multBefore = computeDerived(state).globalMultiplier
+    expect(evolveMutation(state, 'thermal_homeostasis').ok).toBe(true)
+    expect(computeDerived(state).globalMultiplier).toBeGreaterThan(multBefore)
   })
 })

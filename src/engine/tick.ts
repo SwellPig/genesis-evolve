@@ -1,4 +1,4 @@
-import { RESOURCES, RAW_RESOURCE_IDS } from '../data/resources'
+import { RAW_RESOURCE_IDS, RESOURCES } from '../data/resources'
 import { SEASON_LABELS, WEATHER_LABELS } from '../i18n/ui'
 import {
   awardAchievement,
@@ -6,9 +6,10 @@ import {
   isBuildingUnlocked,
   isTechAvailable,
   researchTech,
+  triggerNextDilemma,
 } from './actions'
 import { computeDerived, evaluateCost, getBuildingCost, getTechCost } from './economy'
-import { addLog, hasTrait, MAX_ACCEL_BANK_SECONDS } from './state'
+import { addLog, hasPolicy, hasTrait, MAX_ACCEL_BANK_SECONDS } from './state'
 import type {
   BuildingId,
   GameState,
@@ -42,7 +43,6 @@ function rollWeather(season: SeasonId, rng: () => number): WeatherId {
     if (r < 0.82) return 'cloudy'
     return 'rainy'
   }
-  // winter
   if (r < 0.35) return 'cloudy'
   if (r < 0.68) return 'blizzard'
   if (r < 0.86) return 'windy'
@@ -105,9 +105,6 @@ const RANDOM_EVENTS: RandomEventDef[] = [
   },
 ]
 
-/**
- * Deposit offline wall-clock gaps (> 10s) cleanly into the 2x Accelerated Time Bank.
- */
 export function applyElapsedWallTime(state: GameState, nowMs: number): number {
   const deltaSec = Math.max(0, (nowMs - state.lastTickAt) / 1000)
   state.lastTickAt = nowMs
@@ -122,9 +119,6 @@ export function applyElapsedWallTime(state: GameState, nowMs: number): number {
   return 0
 }
 
-/**
- * Pure deterministic simulation tick.
- */
 export function stepSimulation(
   state: GameState,
   dtSeconds: number,
@@ -132,7 +126,6 @@ export function stepSimulation(
 ): void {
   if (state.settings.paused || dtSeconds <= 0) return
 
-  // Apply 2x acceleration from bank if toggled on
   let effectiveDt = dtSeconds
   if (state.settings.accelerateEnabled && state.settings.acceleratedTimeSeconds > 0) {
     const consume = Math.min(dtSeconds, state.settings.acceleratedTimeSeconds)
@@ -163,9 +156,8 @@ export function stepSimulation(
     )
   }
 
-  // 2. Civilization-only progression ticks
+  // 2. Civilization-only ticks
   if (state.run.stage === 'civilization') {
-    // Calendar & weather
     const cal = state.run.calendar
     cal.dayProgress += effectiveDt / SECONDS_PER_GAME_DAY
     while (cal.dayProgress >= 1) {
@@ -174,6 +166,9 @@ export function stepSimulation(
 
       if (state.run.govCooldownDays > 0) {
         state.run.govCooldownDays = Math.max(0, state.run.govCooldownDays - 1)
+      }
+      if (state.run.policyCooldownDays > 0) {
+        state.run.policyCooldownDays = Math.max(0, state.run.policyCooldownDays - 1)
       }
 
       if (cal.day > DAYS_PER_SEASON) {
@@ -205,7 +200,6 @@ export function stepSimulation(
       while (state.run.popProgress >= 1 && state.run.population < derived.popCap) {
         state.run.popProgress -= 1
         state.run.population += 1
-        // Auto-assign to default job if slots allow, else unemployed
         const defJob = state.run.defaultJob
         const maxDef = derived.jobMax[defJob] ?? 0
         if (defJob !== 'unemployed' && (state.run.jobs[defJob] ?? 0) < maxDef) {
@@ -221,6 +215,8 @@ export function stepSimulation(
     if (mil.soldiers < derived.maxSoldiers) {
       let trainRate = 0.055 * (1 + (state.run.buildings.boot_camp ?? 0) * 0.3)
       if (hasTrait(state, 'slow_training')) trainRate *= 0.85
+      if (hasTrait(state, 'pack_hunters')) trainRate *= 1.25
+      if (hasPolicy(state, 'conscription_act')) trainRate *= 1.5
       mil.trainingProgress += trainRate * effectiveDt
       while (mil.trainingProgress >= 1 && mil.soldiers < derived.maxSoldiers) {
         mil.trainingProgress -= 1
@@ -235,12 +231,8 @@ export function stepSimulation(
       }
     }
 
-    // Mercenary cost decay back toward 1.0
     if (mil.mercCostMultiplier > 1) {
-      mil.mercCostMultiplier = Math.max(
-        1,
-        mil.mercCostMultiplier - 0.008 * effectiveDt
-      )
+      mil.mercCostMultiplier = Math.max(1, mil.mercCostMultiplier - 0.008 * effectiveDt)
     }
 
     // Market price mean reversion
@@ -254,7 +246,7 @@ export function stepSimulation(
       }
     }
 
-    // Active event buff countdown & new random events
+    // Active event buff countdown & passive mini-events
     if (state.run.activeEventBuff) {
       state.run.activeEventBuff.secondsLeft -= effectiveDt
       if (state.run.activeEventBuff.secondsLeft <= 0) {
@@ -263,7 +255,7 @@ export function stepSimulation(
     }
     state.run.eventCooldownSeconds -= effectiveDt
     if (state.run.eventCooldownSeconds <= 0) {
-      state.run.eventCooldownSeconds = 170 + rng() * 110
+      state.run.eventCooldownSeconds = 180 + rng() * 100
       if (!state.run.activeEventBuff && state.run.population >= 4) {
         const picked = RANDOM_EVENTS[Math.floor(rng() * RANDOM_EVENTS.length)]
         state.run.activeEventBuff = {
@@ -274,6 +266,15 @@ export function stepSimulation(
           secondsLeft: picked.durationSeconds,
         }
         addLog(state, 'event', picked.log)
+      }
+    }
+
+    // Periodic Interactive Historical Dilemmas!
+    if (!state.run.pendingDilemma && state.run.population >= 4) {
+      state.run.dilemmaCooldownSeconds -= effectiveDt
+      if (state.run.dilemmaCooldownSeconds <= 0) {
+        triggerNextDilemma(state, rng)
+        state.run.dilemmaCooldownSeconds = 150 + rng() * 70
       }
     }
 
@@ -314,5 +315,8 @@ export function stepSimulation(
     if (state.run.population >= 120) awardAchievement(state, 'population_120')
     if (state.run.resources.money >= 25000) awardAchievement(state, 'millionaire')
     if (state.run.totalKnowledgeSpent >= 50000) awardAchievement(state, 'knowledge_50k')
+    if (derived.frontier.claimedCount >= 15) awardAchievement(state, 'frontier_empire')
+    if (derived.wonderCount >= 4) awardAchievement(state, 'wonder_builder')
+    if (derived.mutationCount >= 5) awardAchievement(state, 'apex_mutant')
   }
 }

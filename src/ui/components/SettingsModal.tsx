@@ -142,6 +142,34 @@ export function SettingsModal({
               English
             </button>
           </div>
+
+          <div className="section-title" style={{ marginTop: 12 }}>
+            {UI.largeNum[lang]}
+          </div>
+          <div className="inline-controls">
+            <button
+              type="button"
+              className={`btn btn-sm ${!state.settings.largeNumbers ? 'btn-active' : ''}`}
+              onClick={() =>
+                mutate((s) => {
+                  s.settings.largeNumbers = false
+                })
+              }
+            >
+              {lang === 'zh' ? '标准字号' : 'Standard'}
+            </button>
+            <button
+              type="button"
+              className={`btn btn-sm ${state.settings.largeNumbers ? 'btn-active' : ''}`}
+              onClick={() =>
+                mutate((s) => {
+                  s.settings.largeNumbers = true
+                })
+              }
+            >
+              {lang === 'zh' ? 'A+ 大号高对比数字' : 'A+ Large Numbers'}
+            </button>
+          </div>
         </div>
 
         <div className="panel-box">
