@@ -12,6 +12,7 @@ import { getMaxPolicySlotsForEra } from '../data/policies'
 import {
   ALL_RESOURCE_IDS,
   CRAFT_RESOURCE_IDS,
+  getCraftRecipeForSpecies,
   isResourceDisabledForSpecies,
   RESOURCES,
 } from '../data/resources'
@@ -51,6 +52,7 @@ import type {
 } from './types'
 
 export const PLASMID_SOFTCAP = 250
+export const MUTATION_DIVERGENCE_BASE = 1.35
 
 export function computePlasmidBonus(state: GameState): number {
   const p = state.meta.plasmids
@@ -93,7 +95,7 @@ export function computeEra(state: GameState): EraId {
 
 export function computeFrontierSummary(state: GameState): FrontierSummary {
   const tiles = state.run.frontier ?? []
-  const outpostAmp = hasWonder(state, 'crystal_palace') ? 1.5 : 1
+  const outpostAmp = hasWonder(state, 'crystal_palace') ? 1.4 : 1
 
   let claimedCount = 0
   let improvedCount = 0
@@ -119,43 +121,38 @@ export function computeFrontierSummary(state: GameState): FrontierSummary {
     const imp = tile.status === 'improved'
     if (imp) improvedCount++
 
-    // Every non-capital claimed tile expands empire pop & storage
-    if (tile.terrain !== 'capital') {
-      popCapBonus += 1
-    }
-
     switch (tile.terrain) {
       case 'plains':
-        popCapBonus += 2 + (imp ? Math.round(3 * outpostAmp) : 0)
-        foodMultBonus += 0.12 + (imp ? 0.18 * outpostAmp : 0)
+        popCapBonus += 1 + (imp ? Math.round(2 * outpostAmp) : 0)
+        foodMultBonus += 0.08 + (imp ? 0.12 * outpostAmp : 0)
         break
       case 'forest':
-        lumberMultBonus += 0.18 + (imp ? 0.25 * outpostAmp : 0)
+        lumberMultBonus += 0.12 + (imp ? 0.16 * outpostAmp : 0)
         if (imp) moraleBonus += Math.round(2 * outpostAmp)
         break
       case 'hills':
-        metalMultBonus += 0.16 + (imp ? 0.22 * outpostAmp : 0)
-        break
-      case 'geothermal':
-        powerBonus += 3 + (imp ? Math.round(6 * outpostAmp) : 0)
         metalMultBonus += 0.1 + (imp ? 0.15 * outpostAmp : 0)
         break
+      case 'geothermal':
+        powerBonus += 2 + (imp ? Math.round(5 * outpostAmp) : 0)
+        metalMultBonus += 0.08 + (imp ? 0.12 * outpostAmp : 0)
+        break
       case 'gene_spring':
-        mutagenPerSec += 0.45 + (imp ? 1.05 * outpostAmp : 0)
-        if (imp) scienceMultBonus += 0.1 * outpostAmp
+        mutagenPerSec += 0.25 + (imp ? 0.65 * outpostAmp : 0)
+        if (imp) scienceMultBonus += 0.08 * outpostAmp
         break
       case 'ruins':
-        scienceMultBonus += 0.12 + (imp ? 0.15 * outpostAmp : 0)
-        if (imp) scienceCapBonus += Math.round(1200 * outpostAmp)
+        scienceMultBonus += 0.08 + (imp ? 0.12 * outpostAmp : 0)
+        if (imp) scienceCapBonus += Math.round(850 * outpostAmp)
         break
       case 'beast_lair':
-        armyMultBonus += 0.15 + (imp ? 0.18 * outpostAmp : 0)
-        mutagenPerSec += 0.35 + (imp ? 0.65 * outpostAmp : 0)
-        if (imp) foodMultBonus += 0.1 * outpostAmp
+        armyMultBonus += 0.12 + (imp ? 0.14 * outpostAmp : 0)
+        mutagenPerSec += 0.2 + (imp ? 0.4 * outpostAmp : 0)
+        if (imp) foodMultBonus += 0.08 * outpostAmp
         break
       case 'coast':
         tradeRoutesBonus += 1 + (imp ? 2 : 0)
-        moneyMultBonus += 0.15 + (imp ? 0.22 * outpostAmp : 0)
+        moneyMultBonus += 0.1 + (imp ? 0.16 * outpostAmp : 0)
         break
       default:
         break
@@ -169,7 +166,7 @@ export function computeFrontierSummary(state: GameState): FrontierSummary {
     exploredCount,
     totalTiles: tiles.length,
     popCapBonus,
-    storageMultBonus: nonCapClaimed * 0.04,
+    storageMultBonus: nonCapClaimed * 0.03,
     foodMultBonus,
     lumberMultBonus,
     metalMultBonus,
@@ -193,7 +190,7 @@ export function getCostCreepReduction(state: GameState, activeTraits: TraitId[])
   if (hasWonder(state, 'pyramids')) red += 0.008
   if (state.run.activeDedication === 'monumentality') red += 0.005
   if (hasPolicy(state, 'central_granaries')) red += 0.004
-  if (hasRelic(state, 'titan_anvil')) red += 0.005
+  if (hasRelic(state, 'titan_anvil')) red += 0.004
   if (hasMutation(state, 'armored_carapace')) red += 0.004
   if (hasChallenge(state, 'junk_gene')) red -= 0.01
   return red
@@ -207,7 +204,7 @@ export function getBuildingCost(
   const def = BUILDINGS[buildingId]
   const activeTraits = getActiveTraits(state)
   const creepRed = getCostCreepReduction(state, activeTraits)
-  const effCreep = Math.max(1.04, def.creep - creepRed)
+  const effCreep = Math.max(1.06, def.creep - creepRed)
   const count = (state.run.buildings[buildingId] ?? 0) + countOffset
   const scale = Math.pow(effCreep, count)
   const remapped = remapCostForSpecies(def.baseCost, state.run.species)
@@ -248,8 +245,8 @@ export function getWonderCost(state: GameState, wonderId: WonderId): ResourceCos
   let mult = 1
   if (activeTraits.includes('titan_frame')) mult *= 0.88
   if (state.run.activeDedication === 'monumentality') mult *= 0.9
-  if (hasPolicy(state, 'wonder_patronage')) mult *= 0.8
-  if (hasRelic(state, 'obsidian_lens')) mult *= 0.88
+  if (hasPolicy(state, 'wonder_patronage')) mult *= 0.82
+  if (hasRelic(state, 'obsidian_lens')) mult *= 0.9
   if (hasMutation(state, 'architect_instinct')) mult *= 0.85
 
   const remapped = remapCostForSpecies(def.baseCost, state.run.species)
@@ -262,20 +259,29 @@ export function getWonderCost(state: GameState, wonderId: WonderId): ResourceCos
   return out
 }
 
+export function getMutationDivergenceMultiplier(state: GameState): number {
+  const ownedCount = Object.values(state.run.mutations).filter(Boolean).length
+  return Math.round(Math.pow(MUTATION_DIVERGENCE_BASE, ownedCount) * 100) / 100
+}
+
 export function getMutationCost(state: GameState, id: MutationId): number {
-  let cost = MUTATIONS[id].mutagenCost
-  if (hasPolicy(state, 'eugenics_program')) cost *= 0.8
-  if (hasRelic(state, 'helix_tablet')) cost *= 0.75
-  return Math.max(8, Math.round(cost))
+  const ownedCount = Object.values(state.run.mutations).filter(Boolean).length
+  const divergenceMult = state.run.mutations[id]
+    ? 1
+    : Math.pow(MUTATION_DIVERGENCE_BASE, ownedCount)
+  let cost = MUTATIONS[id].mutagenCost * divergenceMult
+  if (hasPolicy(state, 'eugenics_program')) cost *= 0.82
+  if (hasRelic(state, 'helix_tablet')) cost *= 0.8
+  return Math.max(10, Math.round(cost))
 }
 
 function getFrontierDiscountMult(state: GameState): number {
   const activeTraits = getActiveTraits(state)
   let mult = 1
   if (activeTraits.includes('nomadic_scouts')) mult *= 0.65
-  if (hasWonder(state, 'grand_lighthouse')) mult *= 0.6
+  if (hasWonder(state, 'grand_lighthouse')) mult *= 0.65
   if (hasPolicy(state, 'frontier_charter')) mult *= 0.7
-  if (hasRelic(state, 'astrolabe_star')) mult *= 0.75
+  if (hasRelic(state, 'astrolabe_star')) mult *= 0.8
   if (hasMutation(state, 'feral_senses')) mult *= 0.75
   return Math.max(0.25, mult)
 }
@@ -284,8 +290,8 @@ export function getScoutTileCost(state: GameState, tile: FrontierTile): Resource
   const explored = state.run.frontier.filter((t) => t.status !== 'fog').length
   const dist = Math.abs(tile.x - CAPITAL_POS.x) + Math.abs(tile.y - CAPITAL_POS.y)
   const mult = getFrontierDiscountMult(state)
-  const food = Math.max(12, Math.round((22 + explored * 8 + dist * 12) * mult))
-  const stoneOrWood = Math.max(8, Math.round((14 + explored * 5) * mult))
+  const food = Math.max(16, Math.round((28 + explored * 10 + dist * 14) * mult))
+  const stoneOrWood = Math.max(10, Math.round((18 + explored * 7) * mult))
   return remapCostForSpecies({ food, lumber: stoneOrWood }, state.run.species)
 }
 
@@ -295,15 +301,15 @@ export function getClaimTileCost(state: GameState, tile: FrontierTile): Resource
   ).length
   const dist = Math.abs(tile.x - CAPITAL_POS.x) + Math.abs(tile.y - CAPITAL_POS.y)
   const mult = getFrontierDiscountMult(state)
-  const scale = Math.pow(1.13, Math.max(0, claimed - 1)) * (1 + (dist - 1) * 0.15) * mult
+  const scale = Math.pow(1.22, Math.max(0, claimed - 1)) * (1 + (dist - 1) * 0.18) * mult
 
   const base: ResourceCost = {
-    food: Math.max(20, Math.round(32 * scale)),
-    lumber: Math.max(18, Math.round(28 * scale)),
-    stone: Math.max(16, Math.round(24 * scale)),
+    food: Math.max(28, Math.round(45 * scale)),
+    lumber: Math.max(24, Math.round(38 * scale)),
+    stone: Math.max(20, Math.round(32 * scale)),
   }
-  if (state.run.techs.currency && claimed >= 3) {
-    base.money = Math.max(40, Math.round(65 * scale))
+  if (state.run.techs.currency && claimed >= 2) {
+    base.money = Math.max(55, Math.round(80 * scale))
   }
   return remapCostForSpecies(base, state.run.species)
 }
@@ -315,11 +321,11 @@ export function getOutpostCost(state: GameState, tile: FrontierTile): ResourceCo
 
 export function getCrateCost(state: GameState): ResourceCost {
   const owned = state.run.cratesOwned
-  const scale = Math.pow(1.07, owned)
+  const scale = Math.pow(1.09, owned)
   const base: ResourceCost =
     state.run.species === 'dryad'
-      ? { stone: 130, brick: 3 }
-      : { plywood: 4, lumber: 40 }
+      ? { stone: 150, brick: 4 }
+      : { plywood: 5, lumber: 50 }
   const out: ResourceCost = {}
   for (const [k, v] of Object.entries(base) as [ResourceId, number][]) {
     out[k] = Math.max(1, Math.round(v * scale))
@@ -329,10 +335,10 @@ export function getCrateCost(state: GameState): ResourceCost {
 
 export function getContainerCost(state: GameState): ResourceCost {
   const owned = state.run.containersOwned
-  const scale = Math.pow(1.08, owned)
+  const scale = Math.pow(1.1, owned)
   return {
-    steel: Math.max(1, Math.round(65 * scale)),
-    wrought_iron: Math.max(1, Math.round(4 * scale)),
+    steel: Math.max(1, Math.round(75 * scale)),
+    wrought_iron: Math.max(1, Math.round(5 * scale)),
   }
 }
 
@@ -341,7 +347,6 @@ export function getBuildingPowerDraw(state: GameState, id: BuildingId): number {
   if (raw <= 0) return 0
   let mult = 1
   if (state.meta.crispr.efficiency_grid) mult *= 0.8
-  if (hasWonder(state, 'crystal_palace')) mult *= 0.85
   return Math.round(raw * mult * 10) / 10
 }
 
@@ -350,7 +355,7 @@ export function computePowerGrid(state: GameState, frontier: FrontierSummary): P
   const res = state.run.resources
   const weather = state.run.calendar.weather
 
-  let generated = frontier.powerBonus + (hasRelic(state, 'ember_heart') ? 4 : 0)
+  let generated = frontier.powerBonus + (hasRelic(state, 'ember_heart') ? 3 : 0)
   const poweredCounts: Partial<Record<BuildingId, number>> = {}
   const brownoutBuildings: BuildingId[] = []
 
@@ -469,27 +474,40 @@ export function isResourceUnlocked(state: GameState, resId: ResourceId): boolean
   }
 }
 
-export function computeCraftBatchSize(
-  state: GameState,
-  activeTraits: TraitId[]
-): Record<CraftResourceId, number> {
+export function computeCraftRatio(state: GameState, activeFactories: number): number {
   const foundries = state.run.buildings.foundry ?? 0
   const gov = GOVERNMENTS[state.run.government]
-  let mul = 1 + foundries * 0.1 + gov.craftMod
+  let mul = 1 + foundries * 0.12 + activeFactories * 0.1 + gov.craftMod
+  if (hasPolicy(state, 'artisan_guild')) mul += 0.22
+  if (hasWonder(state, 'grand_forge')) mul += 0.25
+  if (hasRelic(state, 'obsidian_lens')) mul += 0.18
   if (state.meta.crispr.artificer) mul *= 1.25
   if (state.run.techs.masonry) mul *= 1.15
-  if (hasPolicy(state, 'artisan_guild')) mul *= 1.3
+  return Math.max(1, Math.round(mul * 100) / 100)
+}
+
+export function computeCraftBatchSize(
+  state: GameState,
+  activeTraits: TraitId[],
+  craftRatio?: number
+): Record<CraftResourceId, number> {
+  const baseRatio =
+    craftRatio ??
+    computeCraftRatio(
+      state,
+      Math.max(0, (state.run.buildings.factory ?? 0) - (state.run.buildingPoweredOff.factory ?? 0))
+    )
 
   const out = {} as Record<CraftResourceId, number>
   for (const cid of CRAFT_RESOURCE_IDS) {
-    let specific = mul
+    let specific = baseRatio
     if (cid === 'brick' && state.run.species === 'avian' && state.run.techs.cement_tech) {
       specific *= 1.35
     }
     if (cid === 'brick' && activeTraits.includes('clay_crafter')) {
       specific *= 1.2
     }
-    out[cid] = Math.max(1, Math.round(specific * 10) / 10)
+    out[cid] = Math.max(1, Math.round(specific * 100) / 100)
   }
   return out
 }
@@ -560,7 +578,7 @@ export function computeDerived(state: GameState): DerivedSnapshot {
   const costCreepReduction = getCostCreepReduction(state, activeTraits)
 
   // Faith bonus
-  let rawFaith = (b.temple ?? 0) * 0.03 + (run.jobs.priest ?? 0) * 0.025
+  let rawFaith = (b.temple ?? 0) * 0.025 + (run.jobs.priest ?? 0) * 0.02
   if (hasWonder(state, 'stonehenge')) rawFaith *= 1.25
   const faithBonus = rawFaith * (1 + gov.faithMod)
 
@@ -586,14 +604,15 @@ export function computeDerived(state: GameState): DerivedSnapshot {
   if (t.military_drills) armyMult += 0.2
   if (t.fanaticism && !run.inheritedTrait) armyMult += 0.12
   if (hasPolicy(state, 'conscription_act')) armyMult += 0.35
-  if (run.activeDedication === 'apex_evolution') armyMult += 0.25
-  if (hasRelic(state, 'totem_primal')) armyMult += 0.2
+  if (hasPolicy(state, 'mercantile_guild')) armyMult -= 0.12
+  if (run.activeDedication === 'apex_evolution') armyMult += 0.2
+  if (hasRelic(state, 'totem_primal')) armyMult += 0.18
   if (hasMutation(state, 'apex_musculature')) armyMult += 0.2
   if (hasMutation(state, 'armored_carapace')) armyMult += 0.3
   armyMult += (b.boot_camp ?? 0) * 0.08
   const armyRating = Math.max(0, Math.round(aliveSoldiers * 10 * Math.max(0.25, armyMult)))
 
-  // Morale calculation
+  // Morale & Kittens-style Crowding Penalty
   const moraleBreakdown: BreakdownItem[] = [
     { label: { zh: '基础士气', en: 'Base Morale' }, value: 100, kind: 'base' },
   ]
@@ -603,11 +622,38 @@ export function computeDerived(state: GameState): DerivedSnapshot {
     (power.poweredCounts.casino ?? 0) * 6 +
     Math.round(libertyAxis * 12)
   if (t.broadcasting) moraleCap += 12
-  if (hasWonder(state, 'stonehenge')) moraleCap += 10
-  if (hasPolicy(state, 'bread_and_circuses')) moraleCap += 12
-  if (hasRelic(state, 'amber_crown')) moraleCap += 12
+  if (hasWonder(state, 'stonehenge')) moraleCap += 8
+  if (hasPolicy(state, 'bread_and_circuses')) moraleCap += 10
+  if (hasRelic(state, 'amber_crown')) moraleCap += 10
 
   let moraleVal = 100
+
+  // Crowding penalty for pop > 4, multiplicatively reduced by Amphitheatres (-15% each)
+  const rawCrowding = Math.max(0, run.population - 4) * 3
+  const crowdingMitigation = Math.pow(0.85, b.amphitheatre ?? 0)
+  const crowdingPenalty =
+    run.stage === 'civilization'
+      ? Math.round(rawCrowding * crowdingMitigation * 10) / 10
+      : 0
+  if (crowdingPenalty > 0.05) {
+    moraleVal -= crowdingPenalty
+    const mitPct = Math.round((1 - crowdingMitigation) * 100)
+    moraleBreakdown.push({
+      label: {
+        zh:
+          mitPct > 0
+            ? `人口拥挤 (${run.population}人，剧场减免 ${mitPct}%)`
+            : `人口拥挤 (${run.population}人，>4人每名 -3%)`,
+        en:
+          mitPct > 0
+            ? `Crowding (${run.population} pop, -${mitPct}% via Theatres)`
+            : `Crowding (${run.population} pop, -3% per pop >4)`,
+      },
+      value: -crowdingPenalty,
+      kind: 'add',
+    })
+  }
+
   const taxSlope = activeTraits.includes('restless_urban') && run.taxRate > 20 ? 1.4 : 1.15
   const taxDelta = (20 - run.taxRate) * taxSlope
   if (Math.abs(taxDelta) > 0.01) {
@@ -618,17 +664,17 @@ export function computeDerived(state: GameState): DerivedSnapshot {
       kind: 'add',
     })
   }
-  const ampMorale = (b.amphitheatre ?? 0) * 4
+  const ampMorale = (b.amphitheatre ?? 0) * 2
   if (ampMorale > 0) {
     moraleVal += ampMorale
     moraleBreakdown.push({ label: { zh: '露天剧场', en: 'Amphitheatres' }, value: ampMorale, kind: 'add' })
   }
-  const casinoMorale = (power.poweredCounts.casino ?? 0) * 6
+  const casinoMorale = (power.poweredCounts.casino ?? 0) * 5
   if (casinoMorale > 0) {
     moraleVal += casinoMorale
     moraleBreakdown.push({ label: { zh: '娱乐城', en: 'Casinos' }, value: casinoMorale, kind: 'add' })
   }
-  const entertainerEach = run.government === 'democracy' ? 5 : 3.5
+  const entertainerEach = run.government === 'democracy' ? 4.2 : 3.0
   const entMorale = (run.jobs.entertainer ?? 0) * entertainerEach
   if (entMorale > 0) {
     moraleVal += entMorale
@@ -643,32 +689,44 @@ export function computeDerived(state: GameState): DerivedSnapshot {
     moraleBreakdown.push({ label: { zh: `政体：${gov.name.zh}`, en: `Gov: ${gov.name.en}` }, value: gov.moraleMod, kind: 'add' })
   }
   if (hasWonder(state, 'crystal_palace')) {
-    moraleVal += 12
-    moraleBreakdown.push({ label: { zh: '水晶宫', en: 'Crystal Palace' }, value: 12, kind: 'add' })
+    moraleVal += 10
+    moraleBreakdown.push({ label: { zh: '水晶宫', en: 'Crystal Palace' }, value: 10, kind: 'add' })
   }
   if (run.activeDedication === 'pen_brush_voice') {
-    moraleVal += 12
-    moraleBreakdown.push({ label: { zh: '启蒙人文着力点', en: 'Pen, Brush & Voice' }, value: 12, kind: 'add' })
+    moraleVal += 8
+    moraleBreakdown.push({ label: { zh: '启蒙人文着力点', en: 'Pen, Brush & Voice' }, value: 8, kind: 'add' })
   }
   if (frontier.moraleBonus > 0) {
     moraleVal += frontier.moraleBonus
     moraleBreakdown.push({ label: { zh: '领土林地营寨', en: 'Frontier Outposts' }, value: frontier.moraleBonus, kind: 'add' })
   }
   if (hasPolicy(state, 'bread_and_circuses')) {
-    moraleVal += 15
-    moraleBreakdown.push({ label: { zh: '法令：面包与竞技场', en: 'Bread & Circuses' }, value: 15, kind: 'add' })
+    moraleVal += 14
+    moraleBreakdown.push({ label: { zh: '法令：面包与竞技场', en: 'Bread & Circuses' }, value: 14, kind: 'add' })
   }
   if (hasPolicy(state, 'ecological_harmony')) {
-    moraleVal += 8
-    moraleBreakdown.push({ label: { zh: '法令：自然共生', en: 'Ecological Harmony' }, value: 8, kind: 'add' })
+    moraleVal += 6
+    moraleBreakdown.push({ label: { zh: '法令：自然共生', en: 'Ecological Harmony' }, value: 6, kind: 'add' })
+  }
+  if (hasPolicy(state, 'central_granaries')) {
+    moraleVal -= 4
+    moraleBreakdown.push({ label: { zh: '法令：储备统筹', en: 'Central Reserve' }, value: -4, kind: 'add' })
+  }
+  if (hasPolicy(state, 'eugenics_program')) {
+    moraleVal -= 6
+    moraleBreakdown.push({ label: { zh: '法令：定向催化', en: 'Directed Evolution' }, value: -6, kind: 'add' })
+  }
+  if (hasPolicy(state, 'overclock_furnace')) {
+    moraleVal -= 8
+    moraleBreakdown.push({ label: { zh: '法令：超频高炉', en: 'Overclocked Furnaces' }, value: -8, kind: 'add' })
   }
   if (hasPolicy(state, 'conscription_act')) {
-    moraleVal -= 6
-    moraleBreakdown.push({ label: { zh: '法令：战时征发', en: 'Conscription' }, value: -6, kind: 'add' })
+    moraleVal -= 10
+    moraleBreakdown.push({ label: { zh: '法令：战时征发', en: 'Conscription' }, value: -10, kind: 'add' })
   }
   if (hasPolicy(state, 'total_mobilization')) {
-    moraleVal -= 8
-    moraleBreakdown.push({ label: { zh: '法令：工业总动员', en: 'Total Mobilization' }, value: -8, kind: 'add' })
+    moraleVal -= 12
+    moraleBreakdown.push({ label: { zh: '法令：工业总动员', en: 'Total Mobilization' }, value: -12, kind: 'add' })
   }
   if (hasMutation(state, 'symbiotic_flora')) {
     moraleVal += 8
@@ -682,7 +740,7 @@ export function computeDerived(state: GameState): DerivedSnapshot {
     moraleVal -= 35
     moraleBreakdown.push({ label: { zh: '饥荒恐慌', en: 'Famine Penalty' }, value: -35, kind: 'add' })
   }
-  const clampedMorale = Math.max(30, Math.min(moraleCap, moraleVal))
+  const clampedMorale = Math.max(25, Math.min(moraleCap, moraleVal))
   const morale: MoraleDerived = {
     current: Math.round(clampedMorale),
     cap: moraleCap,
@@ -690,7 +748,7 @@ export function computeDerived(state: GameState): DerivedSnapshot {
     breakdown: moraleBreakdown,
   }
 
-  // Weather + Trait global modifier (Thermal Homeostasis negates all negative weather penalties!)
+  // Weather + Trait global modifier
   let weatherTraitMod = 1
   const immuneWeather = hasMutation(state, 'thermal_homeostasis')
   if (immuneWeather) weatherTraitMod *= 1.08
@@ -723,16 +781,16 @@ export function computeDerived(state: GameState): DerivedSnapshot {
     civGlobalBonus += nonCapTiles * 0.015
   }
   if (hasPolicy(state, 'frontier_charter') && nonCapTiles > 0) {
-    civGlobalBonus += nonCapTiles * 0.015
+    civGlobalBonus += nonCapTiles * 0.01
   }
   if (hasPolicy(state, 'wonder_patronage') && wonderCount > 0) {
-    civGlobalBonus += wonderCount * 0.07
+    civGlobalBonus += wonderCount * 0.05
   }
   if (hasPolicy(state, 'eugenics_program') && mutationCount > 0) {
-    civGlobalBonus += mutationCount * 0.03
+    civGlobalBonus += mutationCount * 0.025
   }
   if (hasRelic(state, 'chronicle_quill')) {
-    civGlobalBonus += 0.12
+    civGlobalBonus += 0.08
   }
 
   let globalMultiplier =
@@ -770,7 +828,7 @@ export function computeDerived(state: GameState): DerivedSnapshot {
   // Crates & Containers
   const usedCrates = Object.values(run.crateAlloc).reduce((a, v) => a + (v ?? 0), 0)
   const usedContainers = Object.values(run.containerAlloc).reduce((a, v) => a + (v ?? 0), 0)
-  const totalCrates = run.cratesOwned + (b.storage_yard ?? 0) * 4
+  const totalCrates = run.cratesOwned + (b.storage_yard ?? 0) * 3
   const totalContainers = run.containersOwned + (b.warehouse ?? 0) * 3
   const freeCrates = Math.max(0, totalCrates - usedCrates)
   const freeContainers = Math.max(0, totalContainers - usedContainers)
@@ -784,9 +842,9 @@ export function computeDerived(state: GameState): DerivedSnapshot {
   }
   if (activeTraits.includes('hollow_bones')) storageMult *= 0.9
   if (activeTraits.includes('titan_frame')) storageMult *= 1.3
-  if (hasWonder(state, 'pyramids')) storageMult *= 1.2
-  if (run.activeDedication === 'monumentality') storageMult *= 1.15
-  if (hasPolicy(state, 'central_granaries')) storageMult *= 1.25
+  if (hasWonder(state, 'pyramids')) storageMult *= 1.18
+  if (run.activeDedication === 'monumentality') storageMult *= 1.12
+  if (hasPolicy(state, 'central_granaries')) storageMult *= 1.22
   if (hasMutation(state, 'architect_instinct')) storageMult *= 1.22
 
   // Compute caps
@@ -800,15 +858,15 @@ export function computeDerived(state: GameState): DerivedSnapshot {
     if (id === 'rna') {
       caps[id] =
         def.baseCap +
-        (run.evolution.membrane ?? 0) * 50 +
+        (run.evolution.membrane ?? 0) * 40 +
         (run.evolution.multicellular ? 60 : 0)
       continue
     }
     if (id === 'dna') {
       caps[id] =
         def.baseCap +
-        (run.evolution.membrane ?? 0) * 12 +
-        (run.evolution.nucleus ?? 0) * 35 +
+        (run.evolution.membrane ?? 0) * 10 +
+        (run.evolution.nucleus ?? 0) * 32 +
         (run.evolution.multicellular ? 60 : 0)
       continue
     }
@@ -823,7 +881,7 @@ export function computeDerived(state: GameState): DerivedSnapshot {
       }
     }
     if (id === 'knowledge') {
-      if (hasWonder(state, 'great_library')) cap += 2500
+      if (hasWonder(state, 'great_library')) cap += 1800
       cap += frontier.scienceCapBonus
     }
     const allocCrates = run.crateAlloc[id as RawResourceId] ?? 0
@@ -837,11 +895,84 @@ export function computeDerived(state: GameState): DerivedSnapshot {
 
     let finalMult = storageMult
     if (id === 'knowledge') {
-      if (hasRelic(state, 'codex_lost')) finalMult *= 1.18
+      if (hasRelic(state, 'codex_lost')) finalMult *= 1.15
       if (hasMutation(state, 'synaptic_density')) finalMult *= 1.2
     }
 
     caps[id] = Math.round(cap * finalMult)
+  }
+
+  // Active powered building counts
+  const activeSawmills = power.poweredCounts.sawmill ?? 0
+  const activeCementPlants = power.poweredCounts.cement_plant ?? 0
+  const activeRefineries = power.poweredCounts.metal_refinery ?? 0
+  const activeOilDerricks = power.poweredCounts.oil_derrick ?? 0
+  const activeUraniumMines = power.poweredCounts.uranium_mine ?? 0
+  const activeFactories = power.poweredCounts.factory ?? 0
+  const activeWardenclyffes = power.poweredCounts.wardenclyffe ?? 0
+  const activeBiolabs = power.poweredCounts.biolab ?? 0
+  const activeCasinos = power.poweredCounts.casino ?? 0
+  const activeCoalPower = power.poweredCounts.coal_power ?? 0
+  const activeOilPower = power.poweredCounts.oil_power ?? 0
+  const activeFission = power.poweredCounts.fission_reactor ?? 0
+
+  // Real-input Artisan crafting pre-pass (deducts real raw inputs; pauses below 5% raw cap safety floor!)
+  const craftRatio = computeCraftRatio(state, activeFactories)
+  const craftBatchSize = computeCraftBatchSize(state, activeTraits, craftRatio)
+  const artisans = run.jobs.artisan ?? 0
+  const artisanSpeedMult =
+    (hasPolicy(state, 'artisan_guild') ? 1.35 : 1) *
+    (hasMutation(state, 'collective_memory') ? 1.3 : 1) *
+    (state.meta.crispr.artificer ? 1.25 : 1) *
+    globalMultiplier
+
+  let totalArtisanWeight = 0
+  for (const cid of CRAFT_RESOURCE_IDS) {
+    if (isResourceUnlocked(state, cid)) {
+      totalArtisanWeight += Math.max(0, run.artisanWeights[cid] ?? 0)
+    }
+  }
+
+  const artisanRawConsume: Partial<Record<RawResourceId, number>> = {}
+  const artisanCraftOutput = {} as Record<CraftResourceId, number>
+  const artisanCraftShare = {} as Record<CraftResourceId, number>
+  const artisanPausedByFloor = {} as Record<CraftResourceId, boolean>
+
+  for (const cid of CRAFT_RESOURCE_IDS) {
+    artisanCraftOutput[cid] = 0
+    artisanCraftShare[cid] = 0
+    artisanPausedByFloor[cid] = false
+
+    if (run.stage !== 'civilization' || artisans <= 0 || totalArtisanWeight <= 0 || !isResourceUnlocked(state, cid)) {
+      continue
+    }
+    const share = Math.max(0, run.artisanWeights[cid] ?? 0) / totalArtisanWeight
+    artisanCraftShare[cid] = share
+    if (share <= 0) continue
+
+    const recipe = getCraftRecipeForSpecies(cid, run.species)
+    const entries = Object.entries(recipe) as [RawResourceId, number][]
+    let inputsReady = entries.length > 0
+    for (const [rawId] of entries) {
+      const cap = caps[rawId]
+      const floor = Number.isFinite(cap) ? Math.max(5, cap * 0.05) : 5
+      if ((run.resources[rawId] ?? 0) <= floor) {
+        inputsReady = false
+        break
+      }
+    }
+
+    if (!inputsReady) {
+      artisanPausedByFloor[cid] = true
+      continue
+    }
+
+    const baseBatchesPerArtisan = cid === 'sheet_metal' ? 0.022 : 0.028
+    const batchesPerSec = artisans * share * baseBatchesPerArtisan * artisanSpeedMult
+    for (const [rawId, reqQty] of entries) {
+      artisanRawConsume[rawId] = (artisanRawConsume[rawId] ?? 0) + batchesPerSec * reqQty
+    }
+    artisanCraftOutput[cid] = batchesPerSec * craftBatchSize[cid]
   }
 
   // Build resource rates and breakdowns
@@ -884,17 +1015,17 @@ export function computeDerived(state: GameState): DerivedSnapshot {
 
   // --- Stage 0: Primordial RNA & DNA ---
   let primMult = 1
-  if (run.evolution.eukaryotic) primMult *= 1.35
-  if (run.evolution.mitosis) primMult *= 1.5
-  if (run.evolution.multicellular) primMult *= 1.4
-  if (state.meta.crispr.rapid_genesis) primMult *= 2.0
+  if (run.evolution.eukaryotic) primMult *= 1.25
+  if (run.evolution.mitosis) primMult *= 1.3
+  if (run.evolution.multicellular) primMult *= 1.25
+  if (state.meta.crispr.rapid_genesis) primMult *= 1.8
 
   const orgCount = run.evolution.organelles ?? 0
   const nucCount = run.evolution.nucleus ?? 0
-  const rnaGen = orgCount * 2.4 * primMult
+  const rnaGen = orgCount * 0.85 * primMult
   const nucCanRun = nucCount > 0 && (run.resources.rna > 0.1 || rnaGen > 0.1)
-  const rnaConsumeByNuc = nucCanRun ? nucCount * 1.5 * primMult : 0
-  const dnaGen = nucCanRun ? nucCount * 1.1 * primMult : 0
+  const rnaConsumeByNuc = nucCanRun ? nucCount * 1.1 * primMult : 0
+  const dnaGen = nucCanRun ? nucCount * 0.48 * primMult : 0
 
   const rnaBd: BreakdownItem[] = []
   if (orgCount > 0) rnaBd.push({ label: { zh: `细胞器 ×${orgCount}`, en: `Organelles ×${orgCount}` }, value: rnaGen, kind: 'base' })
@@ -906,11 +1037,14 @@ export function computeDerived(state: GameState): DerivedSnapshot {
   resDerived.dna = makeDerived('dna', dnaGen, 0, dnaBd)
 
   // --- Stage 1-3: Civilization Resources ---
+  const frontierUpkeepFood = run.stage === 'civilization' ? nonCapTiles * 0.2 : 0
+  const frontierUpkeepMoney = run.stage === 'civilization' && t.currency ? nonCapTiles * 0.25 : 0
+
   const tradeEfficiency =
     (1 + (b.wharf ?? 0) * 0.1 + libertyAxis * 0.15) *
     (activeTraits.includes('windborne') ? 1.2 : 1) *
     (hasPolicy(state, 'mercantile_guild') ? 1.2 : 1) *
-    (hasRelic(state, 'astrolabe_star') ? 1.25 : 1)
+    (hasRelic(state, 'astrolabe_star') ? 1.2 : 1)
 
   const tradeIn: Partial<Record<RawResourceId, number>> = {}
   const tradeOut: Partial<Record<RawResourceId, number>> = {}
@@ -920,30 +1054,32 @@ export function computeDerived(state: GameState): DerivedSnapshot {
     if (isResourceDisabledForSpecies(route.resource, run.species)) continue
     const rdef = RESOURCES[route.resource]
     const price = run.marketPrices[route.resource] ?? rdef.basePrice ?? 5
-    const baseVol = Math.max(0.25, 4.5 / Math.sqrt(price))
+    const baseVol = Math.max(0.2, 3.6 / Math.sqrt(price))
     const vol = baseVol * route.count * tradeEfficiency
     if (route.direction === 'buy') {
       tradeIn[route.resource] = (tradeIn[route.resource] ?? 0) + vol
-      tradeMoneyNet -= vol * price * 1.08
+      tradeMoneyNet -= vol * price * 1.1
     } else {
       tradeOut[route.resource] = (tradeOut[route.resource] ?? 0) + vol
-      tradeMoneyNet += vol * price * 0.85
+      tradeMoneyNet += vol * price * 0.84
     }
   }
 
-  // Smelter active check
-  const smelterCount = b.smelter ?? 0
+  // Toggleable Smelter active check
+  const smelterOwned = b.smelter ?? 0
+  const smelterOff = Math.min(smelterOwned, run.buildingPoweredOff.smelter ?? 0)
+  const activeSmelters = Math.max(0, smelterOwned - smelterOff)
   const fuelFree = activeTraits.includes('forge_breath')
   let smelterFuelType = run.smelter.fuel
   if (run.species === 'dryad' && smelterFuelType === 'lumber') {
     smelterFuelType = 'coal'
   }
-  const overclockFuelMult = hasPolicy(state, 'overclock_furnace') ? 1.3 : 1
-  let smelterCanRun = smelterCount > 0
+  const overclockFuelMult = hasPolicy(state, 'overclock_furnace') ? 1.45 : 1
+  let smelterCanRun = activeSmelters > 0
   let smelterFuelDraw = 0
-  if (smelterCount > 0 && !fuelFree) {
-    const perUnit = smelterFuelType === 'lumber' ? 1.8 : smelterFuelType === 'coal' ? 0.4 : 0.25
-    smelterFuelDraw = smelterCount * perUnit * overclockFuelMult
+  if (activeSmelters > 0 && !fuelFree) {
+    const perUnit = smelterFuelType === 'lumber' ? 1.6 : smelterFuelType === 'coal' ? 0.35 : 0.22
+    smelterFuelDraw = activeSmelters * perUnit * overclockFuelMult
     if ((run.resources[smelterFuelType] ?? 0) <= 0.05) {
       smelterCanRun = false
     }
@@ -955,35 +1091,25 @@ export function computeDerived(state: GameState): DerivedSnapshot {
     (t.industrialization ? 1.15 : 1) *
     (activeTraits.includes('toxic_resilient') ? 1.25 : 1) *
     (1 + orderAxis * 0.12 + dominionAxis * 0.16)
-  if (hasWonder(state, 'grand_forge')) heavyIndMult *= 1.35
-  if (hasWonder(state, 'crystal_palace')) heavyIndMult *= 1.18
-  if (hasWonder(state, 'global_nexus')) heavyIndMult *= 1.2
-  if (hasPolicy(state, 'overclock_furnace')) heavyIndMult *= 1.45
-  if (hasPolicy(state, 'ecological_harmony')) heavyIndMult *= 0.92
-  if (hasPolicy(state, 'total_mobilization')) heavyIndMult *= 1.28
+  if (hasWonder(state, 'grand_forge')) heavyIndMult *= 1.25
+  if (hasWonder(state, 'crystal_palace')) heavyIndMult *= 1.15
+  if (hasWonder(state, 'global_nexus')) heavyIndMult *= 1.15
+  if (hasPolicy(state, 'overclock_furnace')) heavyIndMult *= 1.35
+  if (hasPolicy(state, 'ecological_harmony')) heavyIndMult *= 0.85
+  if (hasPolicy(state, 'total_mobilization')) heavyIndMult *= 1.25
 
   const extractionMuscleMult = hasMutation(state, 'apex_musculature') ? 1.22 : 1
-  const metalRelicMult = hasRelic(state, 'titan_anvil') ? 1.22 : 1
+  const metalRelicMult = hasRelic(state, 'titan_anvil') ? 1.16 : 1
   const titanMineMult = activeTraits.includes('titan_frame') ? 1.25 : 1
+  const rawExtractPolicyMult =
+    (hasPolicy(state, 'enlightenment_act') ? 0.9 : 1) *
+    (hasPolicy(state, 'artisan_guild') ? 0.9 : 1)
 
   const canSmeltSteel =
     smelterCanRun &&
     steelShare > 0 &&
     run.resources.iron > 0.1 &&
     (fuelFree || run.resources.coal > 0.1)
-
-  const activeSawmills = power.poweredCounts.sawmill ?? 0
-  const activeCementPlants = power.poweredCounts.cement_plant ?? 0
-  const activeRefineries = power.poweredCounts.metal_refinery ?? 0
-  const activeOilDerricks = power.poweredCounts.oil_derrick ?? 0
-  const activeUraniumMines = power.poweredCounts.uranium_mine ?? 0
-  const activeFactories = power.poweredCounts.factory ?? 0
-  const activeWardenclyffes = power.poweredCounts.wardenclyffe ?? 0
-  const activeBiolabs = power.poweredCounts.biolab ?? 0
-  const activeCasinos = power.poweredCounts.casino ?? 0
-  const activeCoalPower = power.poweredCounts.coal_power ?? 0
-  const activeOilPower = power.poweredCounts.oil_power ?? 0
-  const activeFission = power.poweredCounts.fission_reactor ?? 0
 
   const pushGlobalBd = (bd: BreakdownItem[]) => {
     bd.push({
@@ -1008,32 +1134,34 @@ export function computeDerived(state: GameState): DerivedSnapshot {
     if (t.currency) {
       let taxMult =
         1 +
-        (run.jobs.banker ?? 0) * 0.1 +
+        (run.jobs.banker ?? 0) * 0.08 +
         gov.taxMod +
         frontier.moneyMultBonus +
         libertyAxis * 0.1
       if (t.anthropology) taxMult += 0.15
       if (t.fanaticism && state.meta.crispr.ancestral_memory) taxMult += 0.075
       if (activeTraits.includes('restless_urban')) taxMult -= 0.1
-      if (hasWonder(state, 'grand_lighthouse')) taxMult += 0.3
-      if (run.activeDedication === 'pen_brush_voice') taxMult += 0.2
-      if (hasPolicy(state, 'mercantile_guild')) taxMult += 0.3
-      if (hasPolicy(state, 'enlightenment_act')) taxMult -= 0.2
-      if (hasRelic(state, 'amber_crown')) taxMult += 0.2
+      if (hasWonder(state, 'grand_lighthouse')) taxMult += 0.22
+      if (run.activeDedication === 'pen_brush_voice') taxMult += 0.15
+      if (hasPolicy(state, 'mercantile_guild')) taxMult += 0.25
+      if (hasPolicy(state, 'enlightenment_act')) taxMult -= 0.3
+      if (hasPolicy(state, 'wonder_patronage')) taxMult -= 0.15
+      if (hasPolicy(state, 'central_granaries')) taxMult -= 0.1
+      if (hasRelic(state, 'amber_crown')) taxMult += 0.15
       if (run.activeEventBuff?.target === 'money') taxMult *= run.activeEventBuff.multiplier
 
       const taxBase =
-        run.population * (run.taxRate / 20) * 0.85 * Math.max(0.2, taxMult) * globalMultiplier
+        run.population * (run.taxRate / 20) * 0.35 * Math.max(0.2, taxMult) * globalMultiplier
       if (taxBase > 0) {
         inc += taxBase
         bd.push({ label: { zh: `公民税收 (${run.taxRate}%)`, en: `Taxes (${run.taxRate}%)` }, value: taxBase, kind: 'base' })
       }
-      const bankerDirect = (run.jobs.banker ?? 0) * 1.4 * globalMultiplier
+      const bankerDirect = (run.jobs.banker ?? 0) * 0.5 * globalMultiplier
       if (bankerDirect > 0) {
         inc += bankerDirect
         bd.push({ label: { zh: '银行金融', en: 'Bankers' }, value: bankerDirect, kind: 'add' })
       }
-      const casinoIncome = activeCasinos * 14 * globalMultiplier
+      const casinoIncome = activeCasinos * 7.5 * globalMultiplier
       if (casinoIncome > 0) {
         inc += casinoIncome
         bd.push({ label: { zh: '娱乐城营收', en: 'Casinos' }, value: casinoIncome, kind: 'add' })
@@ -1045,69 +1173,116 @@ export function computeDerived(state: GameState): DerivedSnapshot {
         cons += Math.abs(tradeMoneyNet)
         bd.push({ label: { zh: '贸易进口支出', en: 'Trade Imports' }, value: tradeMoneyNet, kind: 'consume' })
       }
+      if (frontierUpkeepMoney > 0) {
+        cons += frontierUpkeepMoney
+        bd.push({
+          label: { zh: `边疆领土维护 (${nonCapTiles}格)`, en: `Frontier Upkeep (${nonCapTiles} tiles)` },
+          value: -frontierUpkeepMoney,
+          kind: 'consume',
+        })
+      }
     }
     resDerived.money = makeDerived('money', inc, cons, bd)
   }
 
-  // 2. FOOD
+  // 2. FOOD (Real Kittens-style Winter -60%, Blizzard -75%, plus projected winterFoodNet!)
+  let winterFoodNet = 0
   {
     const bd: BreakdownItem[] = []
     let seasonFoodMult = 1
-    if (season === 'spring') seasonFoodMult = 1.1
+    if (season === 'spring') seasonFoodMult = 1.35
+    else if (season === 'summer') seasonFoodMult = 1.05
     else if (season === 'autumn') seasonFoodMult = 1.15
-    else if (season === 'winter') seasonFoodMult = 0.72
-    if (weather === 'rainy') seasonFoodMult *= 1.08
-    if (weather === 'blizzard') seasonFoodMult *= 0.8
+    else if (season === 'winter') seasonFoodMult = 0.4
+    if (weather === 'rainy') seasonFoodMult *= 1.06
+    if (weather === 'blizzard') seasonFoodMult *= 0.625 // Winter + Blizzard => 0.40 * 0.625 = 0.25 (-75%)
 
     let foodTechMult =
-      (t.agriculture ? 1.25 : 1) *
+      (t.agriculture ? 1.2 : 1) *
       (1 + frontier.foodMultBonus + harmonyAxis * 0.16)
-    if (hasPolicy(state, 'ecological_harmony')) foodTechMult *= 1.3
-    if (hasRelic(state, 'seed_vault')) foodTechMult *= 1.35
+    if (hasPolicy(state, 'ecological_harmony')) foodTechMult *= 1.25
+    if (hasRelic(state, 'seed_vault')) foodTechMult *= 1.22
     if (hasMutation(state, 'feral_senses')) foodTechMult *= 1.18
     if (run.activeEventBuff?.target === 'food') foodTechMult *= run.activeEventBuff.multiplier
 
     let rawFood = 0
+    let projectedWinterRawFood = 0
     if (run.species === 'feline') {
       const hunters = run.jobs.unemployed ?? 0
-      const smokeBonus = 1 + (b.smokehouse ?? 0) * 0.14
-      const huntOut = hunters * 1.9 * smokeBonus * foodTechMult * globalMultiplier
+      const smokeBonus = 1 + (b.smokehouse ?? 0) * 0.12
+      const huntOut = hunters * 1.4 * smokeBonus * foodTechMult * globalMultiplier
       rawFood += huntOut
+      projectedWinterRawFood = huntOut
       if (huntOut > 0) bd.push({ label: { zh: `猎手狩猎 ×${hunters}`, en: `Hunters ×${hunters}` }, value: huntOut, kind: 'base' })
     } else if (run.species === 'mycelian') {
       const heaps = b.compost_heap ?? 0
-      const compOut = (1.6 + heaps * 2.6) * foodTechMult * globalMultiplier
+      const compOut = (0.9 + heaps * 1.65) * foodTechMult * globalMultiplier
       rawFood += compOut
+      projectedWinterRawFood = compOut
       bd.push({ label: { zh: `菌丝堆肥池 ×${heaps}`, en: `Compost Heaps ×${heaps}` }, value: compOut, kind: 'base' })
     } else {
       const farmers = run.jobs.farmer ?? 0
       const farms = b.farm ?? 0
-      const farmBase = (farmers * 1.85 + farms * 0.8) * seasonFoodMult * foodTechMult * globalMultiplier
+      const baseProd = (farmers * 1.25 + farms * 0.35) * foodTechMult * globalMultiplier
+      const farmBase = baseProd * seasonFoodMult
       rawFood += farmBase
-      if (farmBase > 0) bd.push({ label: { zh: `农业产出 (${farmers}农夫 / ${farms}农场)`, en: `Farming (${farmers} / ${farms} Farms)` }, value: farmBase, kind: 'base' })
+      projectedWinterRawFood = baseProd * 0.4
+      if (farmBase > 0) {
+        const sTag = season === 'winter' ? (weather === 'blizzard' ? ' [暴雪-75%]' : ' [严冬-60%]') : ''
+        bd.push({
+          label: {
+            zh: `农业产出 (${farmers}农夫 / ${farms}农田)${sTag}`,
+            en: `Farming (${farmers} / ${farms} Farms)${season === 'winter' ? ' [Winter]' : ''}`,
+          },
+          value: farmBase,
+          kind: 'base',
+        })
+      }
     }
 
     const tIn = tradeIn.food ?? 0
     const tOut = tradeOut.food ?? 0
     if (tIn > 0) {
       rawFood += tIn
+      projectedWinterRawFood += tIn
       bd.push({ label: { zh: '贸易进口', en: 'Trade Import' }, value: tIn, kind: 'add' })
     }
 
-    let foodUpkeepMult = 1
-    if (activeTraits.includes('hibernation') && (season === 'winter' || weather === 'blizzard')) {
-      foodUpkeepMult *= 0.5
-    } else if (activeTraits.includes('heavy_appetite')) {
-      foodUpkeepMult *= 1.25
+    const computeFoodUpkeepMult = (isWinter: boolean): number => {
+      let m = 1
+      if (activeTraits.includes('hibernation') && isWinter) {
+        m *= 0.5
+      } else if (activeTraits.includes('heavy_appetite')) {
+        m *= 1.25
+      }
+      if (hasPolicy(state, 'bread_and_circuses')) m *= 1.22
+      if (hasPolicy(state, 'eugenics_program')) m *= 1.1
+      if (hasMutation(state, 'symbiotic_flora')) m *= 0.65
+      return m
     }
-    if (hasPolicy(state, 'bread_and_circuses')) foodUpkeepMult *= 1.15
-    if (hasMutation(state, 'symbiotic_flora')) foodUpkeepMult *= 0.65
 
-    let cons = (run.population * 0.55 + run.military.soldiers * 0.25) * foodUpkeepMult
-    if (cons > 0) bd.push({ label: { zh: '公民与军粮消耗', en: 'Pop & Army Upkeep' }, value: -cons, kind: 'consume' })
+    const isWinterNow = season === 'winter' || weather === 'blizzard'
+    const foodUpkeepMult = computeFoodUpkeepMult(isWinterNow)
+    const popArmyCons = (run.population * 0.85 + run.military.soldiers * 0.4) * foodUpkeepMult
+    const winterPopArmyCons =
+      (run.population * 0.85 + run.military.soldiers * 0.4) * computeFoodUpkeepMult(true)
+
+    let cons = popArmyCons
+    if (popArmyCons > 0) {
+      bd.push({ label: { zh: '公民与军粮消耗', en: 'Pop & Army Upkeep' }, value: -popArmyCons, kind: 'consume' })
+    }
+    if (frontierUpkeepFood > 0) {
+      cons += frontierUpkeepFood
+      bd.push({
+        label: { zh: `边疆驻防粮耗 (${nonCapTiles}格)`, en: `Frontier Food Upkeep (${nonCapTiles})` },
+        value: -frontierUpkeepFood,
+        kind: 'consume',
+      })
+    }
+    let spoil = 0
     if (run.species === 'feline' && run.resources.food > 0) {
       const decayReduction = Math.pow(0.75, b.smokehouse ?? 0)
-      const spoil = run.resources.food * 0.012 * decayReduction
+      spoil = run.resources.food * 0.012 * decayReduction
       cons += spoil
       bd.push({ label: { zh: '生肉腐败', en: 'Food Spoilage' }, value: -spoil, kind: 'consume' })
     }
@@ -1117,6 +1292,10 @@ export function computeDerived(state: GameState): DerivedSnapshot {
     }
     pushGlobalBd(bd)
     resDerived.food = makeDerived('food', rawFood, cons, bd)
+    winterFoodNet =
+      run.stage === 'civilization'
+        ? Math.round((projectedWinterRawFood - (winterPopArmyCons + frontierUpkeepFood + tOut)) * 100) / 100
+        : 0
   }
 
   // 3. LUMBER
@@ -1127,12 +1306,13 @@ export function computeDerived(state: GameState): DerivedSnapshot {
     if (run.species !== 'dryad') {
       const workers = run.jobs.lumberjack ?? 0
       const toolMult =
-        (t.primitive_tools ? 1.25 : 1) *
+        (t.primitive_tools ? 1.2 : 1) *
         (1 + frontier.lumberMultBonus) *
-        extractionMuscleMult
+        extractionMuscleMult *
+        rawExtractPolicyMult
       const yardMult = 1 + (b.lumber_yard ?? 0) * 0.12
-      const sawMult = 1 + activeSawmills * 0.2
-      inc = workers * 1.35 * toolMult * yardMult * sawMult * globalMultiplier
+      const sawMult = 1 + activeSawmills * 0.18
+      inc = workers * 0.55 * toolMult * yardMult * sawMult * globalMultiplier
       if (inc > 0) bd.push({ label: { zh: `伐木工 ×${workers}`, en: `Lumberjacks ×${workers}` }, value: inc, kind: 'base' })
       if (tradeIn.lumber) {
         inc += tradeIn.lumber
@@ -1140,7 +1320,16 @@ export function computeDerived(state: GameState): DerivedSnapshot {
       }
       if (smelterCanRun && !fuelFree && smelterFuelType === 'lumber') {
         cons += smelterFuelDraw
-        bd.push({ label: { zh: '高炉燃料', en: 'Smelter Fuel' }, value: -smelterFuelDraw, kind: 'consume' })
+        bd.push({
+          label: { zh: `高炉燃料 (${activeSmelters}座运行)`, en: `Smelter Fuel (${activeSmelters} active)` },
+          value: -smelterFuelDraw,
+          kind: 'consume',
+        })
+      }
+      if ((artisanRawConsume.lumber ?? 0) > 0) {
+        const aL = artisanRawConsume.lumber!
+        cons += aL
+        bd.push({ label: { zh: '工匠压制胶合板', en: 'Artisans (Plywood)' }, value: -aL, kind: 'consume' })
       }
       if (tradeOut.lumber) {
         cons += tradeOut.lumber
@@ -1156,14 +1345,15 @@ export function computeDerived(state: GameState): DerivedSnapshot {
     const bd: BreakdownItem[] = []
     const workers = run.jobs.quarry_worker ?? 0
     const toolMult =
-      (t.primitive_tools ? 1.25 : 1) *
-      (t.masonry ? 1.2 : 1) *
+      (t.primitive_tools ? 1.2 : 1) *
+      (t.masonry ? 1.18 : 1) *
       (1 + frontier.metalMultBonus * 0.7 + (run.species === 'dryad' ? frontier.lumberMultBonus : 0)) *
       extractionMuscleMult *
-      titanMineMult
+      titanMineMult *
+      rawExtractPolicyMult
     const quarryMult = 1 + (b.rock_quarry ?? 0) * 0.12
-    const dryadBonus = run.species === 'dryad' ? 1.2 : 1
-    let inc = workers * 1.25 * toolMult * quarryMult * dryadBonus * globalMultiplier
+    const dryadBonus = run.species === 'dryad' ? 1.25 : 1
+    let inc = workers * 0.48 * toolMult * quarryMult * dryadBonus * globalMultiplier
     if (inc > 0) bd.push({ label: { zh: `采石工 ×${workers}`, en: `Quarry Workers ×${workers}` }, value: inc, kind: 'base' })
     if (tradeIn.stone) {
       inc += tradeIn.stone
@@ -1173,7 +1363,7 @@ export function computeDerived(state: GameState): DerivedSnapshot {
     let cons = 0
     const cemWorkers = run.jobs.cement_worker ?? 0
     if (cemWorkers > 0) {
-      const cemStone = cemWorkers * 1.1
+      const cemStone = cemWorkers * 0.85
       cons += cemStone
       bd.push({ label: { zh: '水泥烧制耗石', en: 'Cement Kilns' }, value: -cemStone, kind: 'consume' })
     }
@@ -1181,6 +1371,11 @@ export function computeDerived(state: GameState): DerivedSnapshot {
       const refStone = activeRefineries * 1.4
       cons += refStone
       bd.push({ label: { zh: '铝业精炼耗石', en: 'Refinery Feedstock' }, value: -refStone, kind: 'consume' })
+    }
+    if ((artisanRawConsume.stone ?? 0) > 0) {
+      const aS = artisanRawConsume.stone!
+      cons += aS
+      bd.push({ label: { zh: '工匠烧制砖块', en: 'Artisans (Bricks)' }, value: -aS, kind: 'consume' })
     }
     if (tradeOut.stone) {
       cons += tradeOut.stone
@@ -1200,9 +1395,9 @@ export function computeDerived(state: GameState): DerivedSnapshot {
       extractionMuscleMult *
       titanMineMult *
       metalRelicMult *
-      (hasWonder(state, 'grand_forge') ? 1.35 : 1) *
-      (hasPolicy(state, 'total_mobilization') ? 1.28 : 1)
-    let inc = miners * 0.68 * indMult * globalMultiplier
+      (hasWonder(state, 'grand_forge') ? 1.25 : 1) *
+      (hasPolicy(state, 'total_mobilization') ? 1.25 : 1)
+    let inc = miners * 0.22 * indMult * globalMultiplier
     if (inc > 0) bd.push({ label: { zh: `矿工 ×${miners}`, en: `Miners ×${miners}` }, value: inc, kind: 'base' })
     if (tradeIn.copper) {
       inc += tradeIn.copper
@@ -1224,14 +1419,15 @@ export function computeDerived(state: GameState): DerivedSnapshot {
       extractionMuscleMult *
       titanMineMult *
       metalRelicMult *
-      (hasWonder(state, 'grand_forge') ? 1.35 : 1) *
-      (hasPolicy(state, 'total_mobilization') ? 1.28 : 1)
-    let inc = miners * 0.72 * indMult * globalMultiplier
+      (hasWonder(state, 'grand_forge') ? 1.25 : 1) *
+      (hasPolicy(state, 'total_mobilization') ? 1.25 : 1)
+    let inc = miners * 0.26 * indMult * globalMultiplier
     if (inc > 0) bd.push({ label: { zh: `矿工 ×${miners}`, en: `Miners ×${miners}` }, value: inc, kind: 'base' })
     if (smelterCanRun && ironShare > 0) {
-      const smelterIron = smelterCount * ironShare * 0.65 * heavyIndMult * globalMultiplier
+      const emberBonus = hasRelic(state, 'ember_heart') ? 1.22 : 1
+      const smelterIron = activeSmelters * ironShare * 0.42 * heavyIndMult * emberBonus * globalMultiplier
       inc += smelterIron
-      bd.push({ label: { zh: '高炉富铁增产', en: 'Smelter Iron' }, value: smelterIron, kind: 'add' })
+      bd.push({ label: { zh: `高炉富铁增产 (${activeSmelters}座)`, en: `Smelter Iron (${activeSmelters})` }, value: smelterIron, kind: 'add' })
     }
     if (tradeIn.iron) {
       inc += tradeIn.iron
@@ -1239,9 +1435,14 @@ export function computeDerived(state: GameState): DerivedSnapshot {
     }
     let cons = 0
     if (canSmeltSteel) {
-      const ironForSteel = smelterCount * steelShare * 0.75
+      const ironForSteel = activeSmelters * steelShare * 0.55
       cons += ironForSteel
       bd.push({ label: { zh: '高炉炼钢消耗', en: 'Steel Smelting' }, value: -ironForSteel, kind: 'consume' })
+    }
+    if ((artisanRawConsume.iron ?? 0) > 0) {
+      const aI = artisanRawConsume.iron!
+      cons += aI
+      bd.push({ label: { zh: '工匠打造锻铁', en: 'Artisans (Wrought Iron)' }, value: -aI, kind: 'consume' })
     }
     if (tradeOut.iron) {
       cons += tradeOut.iron
@@ -1260,9 +1461,9 @@ export function computeDerived(state: GameState): DerivedSnapshot {
       const cemWorkers = run.jobs.cement_worker ?? 0
       const hasStone = run.resources.stone > 0.1 || resDerived.stone.grossIncome > 0
       if (cemWorkers > 0 && hasStone) {
-        const powerBonus = 1 + Math.min(cemWorkers / 2, activeCementPlants) * 0.18
+        const powerBonus = 1 + Math.min(cemWorkers / 2, activeCementPlants) * 0.25
         const toxicBonus = activeTraits.includes('toxic_resilient') ? 1.25 : 1
-        inc = cemWorkers * 0.82 * powerBonus * toxicBonus * globalMultiplier
+        inc = cemWorkers * 0.36 * powerBonus * toxicBonus * globalMultiplier
         bd.push({ label: { zh: `水泥工 ×${cemWorkers}`, en: `Cement Workers ×${cemWorkers}` }, value: inc, kind: 'base' })
       }
       if (tradeIn.cement) {
@@ -1284,8 +1485,8 @@ export function computeDerived(state: GameState): DerivedSnapshot {
       (t.industrialization ? 1.15 : 1) *
       (1 + frontier.metalMultBonus * 0.6) *
       extractionMuscleMult *
-      (hasPolicy(state, 'total_mobilization') ? 1.28 : 1)
-    let inc = coalMiners * 0.82 * indMult * globalMultiplier
+      (hasPolicy(state, 'total_mobilization') ? 1.25 : 1)
+    let inc = coalMiners * 0.28 * indMult * globalMultiplier
     if (inc > 0) bd.push({ label: { zh: `煤矿工 ×${coalMiners}`, en: `Coal Miners ×${coalMiners}` }, value: inc, kind: 'base' })
     if (tradeIn.coal) {
       inc += tradeIn.coal
@@ -1294,10 +1495,10 @@ export function computeDerived(state: GameState): DerivedSnapshot {
     let cons = 0
     if (smelterCanRun && !fuelFree && smelterFuelType === 'coal') {
       cons += smelterFuelDraw
-      bd.push({ label: { zh: '高炉燃料', en: 'Smelter Fuel' }, value: -smelterFuelDraw, kind: 'consume' })
+      bd.push({ label: { zh: `高炉燃料 (${activeSmelters}座)`, en: `Smelter Fuel (${activeSmelters})` }, value: -smelterFuelDraw, kind: 'consume' })
     }
     if (canSmeltSteel && !fuelFree) {
-      const steelCoal = smelterCount * steelShare * 0.35 * overclockFuelMult
+      const steelCoal = activeSmelters * steelShare * 0.28 * overclockFuelMult
       cons += steelCoal
       bd.push({ label: { zh: '炼钢焦炭消耗', en: 'Steel Coking' }, value: -steelCoal, kind: 'consume' })
     }
@@ -1321,18 +1522,25 @@ export function computeDerived(state: GameState): DerivedSnapshot {
     if (canSmeltSteel) {
       const forgeBonus = fuelFree ? 1.25 : 1
       const krollBonus = t.kroll_process ? 1.25 : 1
-      const emberBonus = hasRelic(state, 'ember_heart') ? 1.3 : 1
+      const emberBonus = hasRelic(state, 'ember_heart') ? 1.22 : 1
       inc =
-        smelterCount *
+        activeSmelters *
         steelShare *
-        0.52 *
+        0.22 *
         heavyIndMult *
         forgeBonus *
         krollBonus *
         emberBonus *
         metalRelicMult *
         globalMultiplier
-      bd.push({ label: { zh: `高炉炼钢 (${Math.round(steelShare * 100)}%)`, en: `Smelter Steel (${Math.round(steelShare * 100)}%)` }, value: inc, kind: 'base' })
+      bd.push({
+        label: {
+          zh: `高炉炼钢 (${activeSmelters}座 · ${Math.round(steelShare * 100)}%)`,
+          en: `Smelter Steel (${activeSmelters} · ${Math.round(steelShare * 100)}%)`,
+        },
+        value: inc,
+        kind: 'base',
+      })
     }
     if (tradeIn.steel) {
       inc += tradeIn.steel
@@ -1349,16 +1557,24 @@ export function computeDerived(state: GameState): DerivedSnapshot {
     const bd: BreakdownItem[] = []
     let inc = 0
     if (activeRefineries > 0 && run.resources.stone > 0.1) {
-      const oc = hasPolicy(state, 'overclock_furnace') ? 1.45 : 1
-      inc = activeRefineries * 1.35 * oc * globalMultiplier
+      const oc = hasPolicy(state, 'overclock_furnace') ? 1.35 : 1
+      inc = activeRefineries * 0.8 * oc * globalMultiplier
       bd.push({ label: { zh: `铝业精炼厂 ×${activeRefineries}`, en: `Refineries ×${activeRefineries}` }, value: inc, kind: 'base' })
     }
     if (tradeIn.aluminium) {
       inc += tradeIn.aluminium
       bd.push({ label: { zh: '贸易进口', en: 'Trade Import' }, value: tradeIn.aluminium, kind: 'add' })
     }
-    const cons = tradeOut.aluminium ?? 0
-    if (cons > 0) bd.push({ label: { zh: '贸易出口', en: 'Trade Export' }, value: -cons, kind: 'consume' })
+    let cons = 0
+    if ((artisanRawConsume.aluminium ?? 0) > 0) {
+      const aA = artisanRawConsume.aluminium!
+      cons += aA
+      bd.push({ label: { zh: '工匠轧制金属板', en: 'Artisans (Sheet Metal)' }, value: -aA, kind: 'consume' })
+    }
+    if (tradeOut.aluminium) {
+      cons += tradeOut.aluminium
+      bd.push({ label: { zh: '贸易出口', en: 'Trade Export' }, value: -tradeOut.aluminium, kind: 'consume' })
+    }
     pushGlobalBd(bd)
     resDerived.aluminium = makeDerived('aluminium', inc, cons, bd)
   }
@@ -1368,7 +1584,7 @@ export function computeDerived(state: GameState): DerivedSnapshot {
     const bd: BreakdownItem[] = []
     let inc = 0
     if (canSmeltSteel) {
-      const ratio = t.kroll_process ? 0.36 : 0.12
+      const ratio = t.kroll_process ? 0.35 : 0.12
       const byproduct = resDerived.steel.grossIncome * ratio
       if (byproduct > 0) {
         inc += byproduct
@@ -1376,7 +1592,7 @@ export function computeDerived(state: GameState): DerivedSnapshot {
       }
     }
     if (activeFactories > 0) {
-      const facOut = activeFactories * 0.9 * heavyIndMult * metalRelicMult * globalMultiplier
+      const facOut = activeFactories * 0.55 * heavyIndMult * metalRelicMult * globalMultiplier
       inc += facOut
       bd.push({ label: { zh: `综合制造厂 ×${activeFactories}`, en: `Factories ×${activeFactories}` }, value: facOut, kind: 'add' })
     }
@@ -1395,7 +1611,7 @@ export function computeDerived(state: GameState): DerivedSnapshot {
     const bd: BreakdownItem[] = []
     let inc = 0
     if (activeOilDerricks > 0) {
-      inc = activeOilDerricks * 0.85 * globalMultiplier
+      inc = activeOilDerricks * 0.55 * globalMultiplier
       bd.push({ label: { zh: `抽油井 ×${activeOilDerricks}`, en: `Oil Derricks ×${activeOilDerricks}` }, value: inc, kind: 'base' })
     }
     if (tradeIn.oil) {
@@ -1425,7 +1641,7 @@ export function computeDerived(state: GameState): DerivedSnapshot {
     const bd: BreakdownItem[] = []
     let inc = 0
     if (activeUraniumMines > 0) {
-      inc = activeUraniumMines * 0.28 * globalMultiplier
+      inc = activeUraniumMines * 0.18 * globalMultiplier
       bd.push({ label: { zh: `铀矿勘探站 ×${activeUraniumMines}`, en: `Uranium Mines ×${activeUraniumMines}` }, value: inc, kind: 'base' })
     }
     if (tradeIn.uranium) {
@@ -1446,7 +1662,7 @@ export function computeDerived(state: GameState): DerivedSnapshot {
     resDerived.uranium = makeDerived('uranium', inc, cons, bd)
   }
 
-  // 14. KNOWLEDGE
+  // 14. KNOWLEDGE (Minimal innate drift—requires Libraries & Scholars!)
   {
     const bd: BreakdownItem[] = []
     let sciMult =
@@ -1459,24 +1675,26 @@ export function computeDerived(state: GameState): DerivedSnapshot {
     if (activeTraits.includes('adaptable')) sciMult += 0.12
     if (t.anthropology) sciMult += 0.18
     if (t.fanaticism && state.meta.crispr.ancestral_memory) sciMult += 0.09
-    if (hasWonder(state, 'great_library')) sciMult += 0.3
-    if (hasWonder(state, 'global_nexus')) sciMult += 0.2
-    if (run.activeDedication === 'free_inquiry') sciMult += 0.25
-    if (hasRelic(state, 'codex_lost')) sciMult += 0.2
+    if (hasWonder(state, 'great_library')) sciMult += 0.22
+    if (hasWonder(state, 'global_nexus')) sciMult += 0.15
+    if (run.activeDedication === 'free_inquiry') sciMult += 0.18
+    if (hasPolicy(state, 'frontier_charter')) sciMult -= 0.12
+    if (hasPolicy(state, 'total_mobilization')) sciMult -= 0.15
+    if (hasRelic(state, 'codex_lost')) sciMult += 0.15
     if (hasMutation(state, 'synaptic_density')) sciMult += 0.22
     if (run.activeEventBuff?.target === 'science') sciMult *= run.activeEventBuff.multiplier
 
     const scholarBoost = hasMutation(state, 'collective_memory') ? 1.3 : 1
-    const nexusBoost = hasWonder(state, 'global_nexus') ? 1.4 : 1
+    const nexusBoost = hasWonder(state, 'global_nexus') ? 1.3 : 1
 
-    const baseInsight = 0.24
-    const libPass = (b.library ?? 0) * 0.35
-    const profOut = (run.jobs.professor ?? 0) * 1.45 * scholarBoost
-    const sciOut = (run.jobs.scientist ?? 0) * 3.2 * (1 + activeWardenclyffes * 0.1) * scholarBoost
-    const wardenOut = activeWardenclyffes * 5.2 * nexusBoost
-    const biolabOut = activeBiolabs * 11.5 * nexusBoost
-    const enlightenOut = hasPolicy(state, 'enlightenment_act') ? run.population * 0.25 : 0
-    const inquiryOut = run.activeDedication === 'free_inquiry' ? frontier.claimedCount * 0.25 : 0
+    const baseInsight = 0.02
+    const libPass = (b.library ?? 0) * 0.18
+    const profOut = (run.jobs.professor ?? 0) * 0.58 * scholarBoost
+    const sciOut = (run.jobs.scientist ?? 0) * 1.45 * (1 + activeWardenclyffes * 0.1) * scholarBoost
+    const wardenOut = activeWardenclyffes * 3.0 * nexusBoost
+    const biolabOut = activeBiolabs * 6.8 * nexusBoost
+    const enlightenOut = hasPolicy(state, 'enlightenment_act') ? run.population * 0.16 : 0
+    const inquiryOut = run.activeDedication === 'free_inquiry' ? frontier.claimedCount * 0.15 : 0
 
     const totalRaw =
       baseInsight + libPass + profOut + sciOut + wardenOut + biolabOut + enlightenOut + inquiryOut
@@ -1493,29 +1711,28 @@ export function computeDerived(state: GameState): DerivedSnapshot {
     resDerived.knowledge = makeDerived('knowledge', total, 0, bd)
   }
 
-  // 15. MUTAGEN (基因原液 — Uncapped live bio-evolution currency!)
+  // 15. MUTAGEN (Zero free drift! Earned strictly via Frontier, Wonders, Bio Labs, Ruins & Dilemmas)
   {
     const bd: BreakdownItem[] = []
-    let mutBase = 0.08 // faint natural evolutionary drift in every living civilization
+    let mutBase = 0
     if (frontier.mutagenPerSec > 0) mutBase += frontier.mutagenPerSec
-    if (hasWonder(state, 'stonehenge')) mutBase += 0.4
-    const bioLabMut = activeBiolabs * 0.65
+    if (hasWonder(state, 'stonehenge')) mutBase += 0.25
+    const bioLabMut = activeBiolabs * 0.45
     if (bioLabMut > 0) mutBase += bioLabMut
 
-    let mutMult = 1 + harmonyAxis * 0.18
-    if (run.activeDedication === 'apex_evolution') mutMult *= 1.6
-    if (hasPolicy(state, 'ecological_harmony')) mutMult *= 1.35
-    if (hasPolicy(state, 'eugenics_program')) mutMult *= 1.5
-    if (hasRelic(state, 'totem_primal')) mutMult *= 1.25
-    if (hasRelic(state, 'helix_tablet')) mutMult *= 1.4
+    let mutMult = 1 + harmonyAxis * 0.16
+    if (run.activeDedication === 'apex_evolution') mutMult *= 1.4
+    if (hasPolicy(state, 'ecological_harmony')) mutMult *= 1.25
+    if (hasPolicy(state, 'eugenics_program')) mutMult *= 1.35
+    if (hasRelic(state, 'totem_primal')) mutMult *= 1.2
+    if (hasRelic(state, 'helix_tablet')) mutMult *= 1.3
 
     const total = mutBase * mutMult
-    bd.push({ label: { zh: '自然血脉演化', en: 'Natural Evolution' }, value: 0.08 * mutMult, kind: 'base' })
     if (frontier.mutagenPerSec > 0) {
-      bd.push({ label: { zh: '领土基因泉眼与兽巢', en: 'Frontier Gene Springs & Lairs' }, value: frontier.mutagenPerSec * mutMult, kind: 'add' })
+      bd.push({ label: { zh: '领土基因泉眼与兽巢', en: 'Frontier Gene Springs & Lairs' }, value: frontier.mutagenPerSec * mutMult, kind: 'base' })
     }
     if (hasWonder(state, 'stonehenge')) {
-      bd.push({ label: { zh: '奇观：远古巨石阵', en: 'Stonehenge' }, value: 0.4 * mutMult, kind: 'add' })
+      bd.push({ label: { zh: '奇观：远古巨石阵', en: 'Stonehenge' }, value: 0.25 * mutMult, kind: 'add' })
     }
     if (bioLabMut > 0) {
       bd.push({ label: { zh: `基因生物实验室 ×${activeBiolabs}`, en: `Bio Labs ×${activeBiolabs}` }, value: bioLabMut * mutMult, kind: 'add' })
@@ -1523,42 +1740,27 @@ export function computeDerived(state: GameState): DerivedSnapshot {
     resDerived.mutagen = makeDerived('mutagen', total, 0, bd)
   }
 
-  // 16. CRAFTED MATERIALS
-  const craftBatchSize = computeCraftBatchSize(state, activeTraits)
-  const artisans = run.jobs.artisan ?? 0
-  let artisanMult =
-    (1 + (b.foundry ?? 0) * 0.1 + activeFactories * 0.18 + gov.craftMod) *
-    (state.meta.crispr.artificer ? 1.6 : 1) *
-    (hasWonder(state, 'grand_forge') ? 1.4 : 1) *
-    (hasPolicy(state, 'artisan_guild') ? 1.55 : 1) *
-    (hasRelic(state, 'obsidian_lens') ? 1.35 : 1) *
-    (hasMutation(state, 'collective_memory') ? 1.3 : 1) *
-    globalMultiplier
-
-  let totalWeight = 0
-  for (const cid of CRAFT_RESOURCE_IDS) {
-    if (isResourceUnlocked(state, cid)) {
-      totalWeight += Math.max(0, run.artisanWeights[cid] ?? 0)
-    }
-  }
-
+  // 16. CRAFTED MATERIALS (Real-input Artisans + Craft Ratio)
   for (const cid of CRAFT_RESOURCE_IDS) {
     const bd: BreakdownItem[] = []
-    let inc = 0
-    if (artisans > 0 && totalWeight > 0 && isResourceUnlocked(state, cid)) {
-      const share = Math.max(0, run.artisanWeights[cid] ?? 0) / totalWeight
-      const basePerArtisan = cid === 'sheet_metal' ? 0.12 : 0.19
-      let specBoost = 1
-      if (cid === 'brick' && run.species === 'avian' && t.cement_tech) specBoost *= 1.35
-      inc = artisans * share * basePerArtisan * specBoost * artisanMult
-      if (inc > 0) {
-        bd.push({
-          label: { zh: `工匠自动打造 (${Math.round(share * 100)}%)`, en: `Artisans (${Math.round(share * 100)}%)` },
-          value: inc,
-          kind: 'base',
-        })
-      }
+    const inc = artisanCraftOutput[cid]
+    const share = artisanCraftShare[cid]
+    if (inc > 0) {
+      bd.push({
+        label: {
+          zh: `工匠实耗打造 (${Math.round(share * 100)}% · 转化 ×${craftBatchSize[cid].toFixed(2)})`,
+          en: `Artisans (${Math.round(share * 100)}% · ×${craftBatchSize[cid].toFixed(2)})`,
+        },
+        value: inc,
+        kind: 'base',
+      })
       pushGlobalBd(bd)
+    } else if (artisanPausedByFloor[cid]) {
+      bd.push({
+        label: { zh: '原料低于 5% 安全线（自动暂停）', en: 'Paused (<5% raw stock safety floor)' },
+        value: 0,
+        kind: 'base',
+      })
     }
     resDerived[cid] = makeDerived(cid, inc, 0, bd)
   }
@@ -1567,10 +1769,11 @@ export function computeDerived(state: GameState): DerivedSnapshot {
   let popGrowthPerSec = 0
   if (run.stage === 'civilization' && run.population < popCap && run.resources.food > 0.5) {
     let growMult = 1 + (b.hospital ?? 0) * 0.1
-    if (run.activeDedication === 'monumentality') growMult *= 1.4
-    if (hasRelic(state, 'seed_vault')) growMult *= 1.35
+    if (run.activeDedication === 'monumentality') growMult *= 1.3
+    if (hasRelic(state, 'seed_vault')) growMult *= 1.25
     if (hasMutation(state, 'rapid_metabolism')) growMult *= 1.6
-    popGrowthPerSec = 0.08 * growMult * Math.max(0.5, morale.productionMultiplier)
+    if (hasPolicy(state, 'conscription_act')) growMult *= 0.75
+    popGrowthPerSec = 0.055 * growMult * Math.max(0.4, morale.productionMultiplier)
   }
 
   const maxQueueLength = state.meta.crispr.architect_queue ? 10 : 3
@@ -1615,6 +1818,11 @@ export function computeDerived(state: GameState): DerivedSnapshot {
     wonderCount,
     mutationCount,
     craftBatchSize,
+    craftRatio,
+    crowdingPenalty,
+    winterFoodNet,
+    frontierUpkeepFood,
+    frontierUpkeepMoney,
     activeTraits,
     frontier,
   }

@@ -58,6 +58,10 @@ export function migrateSave(raw: Partial<GameState>): GameState {
     run: {
       ...fresh.run,
       ...raw.run,
+      starvationSeconds:
+        typeof raw.run?.starvationSeconds === 'number' && Number.isFinite(raw.run.starvationSeconds)
+          ? Math.max(0, raw.run.starvationSeconds)
+          : 0,
       calendar: {
         ...fresh.run.calendar,
         ...(raw.run?.calendar ?? {}),

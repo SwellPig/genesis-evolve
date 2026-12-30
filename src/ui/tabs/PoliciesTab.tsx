@@ -1,4 +1,4 @@
-import { DILEMMAS, RELICS } from '../../data/dilemmas'
+import { RELICS } from '../../data/dilemmas'
 import { isPolicyUnlockedInEra, POLICIES, POLICY_ORDER } from '../../data/policies'
 import { togglePolicy } from '../../engine/actions'
 import type { DerivedSnapshot, GameState } from '../../engine/types'
@@ -8,46 +8,21 @@ interface PoliciesTabProps {
   state: GameState
   derived: DerivedSnapshot
   mutate: (fn: (s: GameState) => void) => void
-  onOpenDilemma: () => void
 }
 
 export function PoliciesTab({
   state,
   derived,
   mutate,
-  onOpenDilemma,
 }: PoliciesTabProps) {
   const lang = state.settings.lang
-  const { ideology, activePolicies, relics, pendingDilemma } = state.run
+  const { ideology, activePolicies, relics } = state.run
 
   const orderPct = (ideology.orderLiberty + 100) / 2
   const harmonyPct = (ideology.harmonyDominion + 100) / 2
 
   return (
     <div>
-      {pendingDilemma && (
-        <div
-          className="callout-banner accent"
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            gap: 12,
-            flexWrap: 'wrap',
-          }}
-        >
-          <div>
-            <div className="callout-title">
-              {lang === 'zh' ? '【待裁决历史事件】' : '[Pending Dilemma] '}
-              {DILEMMAS[pendingDilemma].title[lang]}
-            </div>
-            <p className="callout-body">{DILEMMAS[pendingDilemma].story[lang]}</p>
-          </div>
-          <button type="button" className="btn btn-primary" onClick={onOpenDilemma}>
-            {lang === 'zh' ? '立即裁决' : 'Decide Now'}
-          </button>
-        </div>
-      )}
 
       {/* 1. IDEOLOGY DUAL-AXIS COMPASS */}
       <div className="panel-box">
@@ -111,13 +86,25 @@ export function PoliciesTab({
         <div className="section-title">
           <span>
             {lang === 'zh'
-              ? '国家法令政策槽（自由搭配构筑文明流派）'
-              : 'National Policy Cards (Build Your Strategy)'}
+              ? '国家法令政策槽（高利高弊 · 每次调整冷却 8 日）'
+              : 'National Policy Cards (Sharp Trade-offs · 8-Day Reform Cooldown)'}
           </span>
-          <span className="big-num">
-            {activePolicies.length} / {derived.maxPolicySlots}{' '}
-            <span style={{ fontSize: 12, fontWeight: 500, color: 'var(--text-secondary)' }}>
-              {lang === 'zh' ? '槽位' : 'Slots'}
+          <span style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+            {state.run.policyCooldownDays > 0 && (
+              <span
+                className="meta-pill mono"
+                style={{ color: 'var(--accent-warn)', borderColor: 'var(--accent-warn)' }}
+              >
+                {lang === 'zh'
+                  ? `改革冷却中：${state.run.policyCooldownDays} 日`
+                  : `Reform Cooldown: ${state.run.policyCooldownDays}d`}
+              </span>
+            )}
+            <span className="big-num">
+              {activePolicies.length} / {derived.maxPolicySlots}{' '}
+              <span style={{ fontSize: 12, fontWeight: 500, color: 'var(--text-secondary)' }}>
+                {lang === 'zh' ? '槽位' : 'Slots'}
+              </span>
             </span>
           </span>
         </div>
@@ -128,13 +115,15 @@ export function PoliciesTab({
             const active = activePolicies.includes(pid)
             const unlocked = isPolicyUnlockedInEra(pid, derived.era)
             const slotsFull = !active && activePolicies.length >= derived.maxPolicySlots
+            const onCooldown = state.run.policyCooldownDays > 0
+            const canClick = unlocked && !onCooldown && (!slotsFull || active)
 
             return (
               <div
                 key={pid}
                 id={`policy-${pid}`}
-                className={`action-card ${unlocked && (!slotsFull || active) ? 'clickable' : ''} ${
-                  active ? 'affordable' : !unlocked || slotsFull ? 'unaffordable' : 'affordable'
+                className={`action-card ${canClick ? 'clickable' : ''} ${
+                  active ? 'affordable' : !canClick ? 'unaffordable' : 'affordable'
                 }`}
                 style={
                   active
@@ -145,7 +134,7 @@ export function PoliciesTab({
                     : undefined
                 }
                 onClick={() => {
-                  if (unlocked && (!slotsFull || active)) {
+                  if (canClick) {
                     mutate((s) => togglePolicy(s, pid))
                   }
                 }}
@@ -160,9 +149,11 @@ export function PoliciesTab({
                           : 'Active'
                         : !unlocked
                           ? ERA_LABELS[def.minEra][lang]
-                          : lang === 'zh'
-                            ? '可装配'
-                            : 'Equip'}
+                          : onCooldown
+                            ? `${state.run.policyCooldownDays}${lang === 'zh' ? '日冷却' : 'd CD'}`
+                            : lang === 'zh'
+                              ? '可装配'
+                              : 'Equip'}
                     </span>
                   </div>
                   <p className="card-desc" style={{ marginTop: 5 }}>
@@ -190,8 +181,14 @@ export function PoliciesTab({
                           ? `共生 +${Math.abs(def.harmonyDominionShift)}`
                           : `Harmony +${Math.abs(def.harmonyDominionShift)}`)}
                   </span>
-                  {active ? (
-                    <span className="eta-text ready">{lang === 'zh' ? '点击卸下' : 'Click to remove'}</span>
+                  {onCooldown && unlocked ? (
+                    <span className="eta-text" style={{ color: 'var(--accent-warn)' }}>
+                      {lang === 'zh'
+                        ? `冷却 ${state.run.policyCooldownDays} 日`
+                        : `${state.run.policyCooldownDays}d cooldown`}
+                    </span>
+                  ) : active ? (
+                    <span className="eta-text ready">{lang === 'zh' ? '点击废止' : 'Click to repeal'}</span>
                   ) : slotsFull && unlocked ? (
                     <span className="eta-text">{lang === 'zh' ? '槽位已满' : 'Slots full'}</span>
                   ) : null}

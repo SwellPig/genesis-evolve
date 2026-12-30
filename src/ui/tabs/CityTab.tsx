@@ -65,6 +65,21 @@ export function CityTab({ state, derived, mutate, onOpenMad }: CityTabProps) {
         </div>
       )}
 
+      {state.run.starvationSeconds > 0.05 && (
+        <div className="callout-banner danger" style={{ marginBottom: 12 }}>
+          <div className="callout-title">
+            {lang === 'zh'
+              ? `【严冬饥荒警报】粮仓见底！距下次减员仅剩 ${Math.max(1, Math.ceil(20 - state.run.starvationSeconds))} 秒`
+              : `[Famine Warning] Food depleted! Citizen death in ${Math.max(1, Math.ceil(20 - state.run.starvationSeconds))}s`}
+          </div>
+          <p className="callout-body">
+            {lang === 'zh'
+              ? '请立即前往「市政与军工」增派农夫、手动采集食物、或从市场购入粮食以止损！'
+              : 'Immediately assign more Farmers in Civics, manually gather Food, or buy Food on the Market!'}
+          </p>
+        </div>
+      )}
+
       {spDef && (
         <div className="panel-box" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap', padding: '8px 12px' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
@@ -105,8 +120,11 @@ export function CityTab({ state, derived, mutate, onOpenMad }: CityTabProps) {
               const powerDraw = getBuildingPowerDraw(state, id)
               const powerGen = def.powerGen ?? 0
               const isPowerRelevant = powerDraw > 0 || powerGen > 0
-              const offCount = state.run.buildingPoweredOff[id] ?? 0
-              const activeCount = derived.power.poweredCounts[id] ?? owned
+              const isToggleable = isPowerRelevant || Boolean(def.toggleable)
+              const offCount = Math.min(owned, state.run.buildingPoweredOff[id] ?? 0)
+              const activeCount = isPowerRelevant
+                ? (derived.power.poweredCounts[id] ?? Math.max(0, owned - offCount))
+                : Math.max(0, owned - offCount)
               const inBrownout = derived.power.brownoutBuildings.includes(id)
 
               return (
@@ -144,11 +162,21 @@ export function CityTab({ state, derived, mutate, onOpenMad }: CityTabProps) {
                       </span>
                     </div>
 
+                    {def.effectTags.length > 0 && (
+                      <div className="effect-tag-row">
+                        {def.effectTags.map((tag, i) => (
+                          <span key={i} className="effect-tag mono">
+                            {tag[lang]}
+                          </span>
+                        ))}
+                      </div>
+                    )}
+
                     <p className="card-desc" style={{ marginTop: 4 }}>
                       {def.desc[lang]}
                     </p>
 
-                    {isPowerRelevant && owned > 0 && (
+                    {isToggleable && owned > 0 && (
                       <div
                         style={{
                           display: 'flex',
@@ -169,7 +197,7 @@ export function CityTab({ state, derived, mutate, onOpenMad }: CityTabProps) {
                             type="button"
                             className="btn btn-xs"
                             disabled={owned - offCount <= 0}
-                            title={lang === 'zh' ? '关闭 1 座' : 'Power off 1'}
+                            title={lang === 'zh' ? '停运 1 座' : 'Shut down 1'}
                             onClick={() => mutate((s) => adjustBuildingPowerOff(s, id, 1))}
                           >
                             −
@@ -178,7 +206,7 @@ export function CityTab({ state, derived, mutate, onOpenMad }: CityTabProps) {
                             type="button"
                             className="btn btn-xs"
                             disabled={offCount <= 0}
-                            title={lang === 'zh' ? '开启 1 座' : 'Power on 1'}
+                            title={lang === 'zh' ? '启用 1 座' : 'Activate 1'}
                             onClick={() => mutate((s) => adjustBuildingPowerOff(s, id, -1))}
                           >
                             +

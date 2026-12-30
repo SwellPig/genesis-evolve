@@ -6,7 +6,7 @@ export interface PolicyDef {
   desc: LocalizedText
   category: 'civic' | 'economy' | 'military' | 'evolution'
   minEra: EraId
-  orderLibertyShift: number // shift when enacted
+  orderLibertyShift: number
   harmonyDominionShift: number
 }
 
@@ -30,8 +30,8 @@ export const POLICIES: Record<PolicyId, PolicyDef> = {
     id: 'enlightenment_act',
     name: { zh: '全民启蒙律', en: 'Universal Enlightenment' },
     desc: {
-      zh: '税收资金 -20%，但每位公民直接额外产出 +0.25 知识/s！（前期冲科技神卡）',
-      en: '-20% tax income, but every citizen generates +0.25 Knowledge/s!',
+      zh: '【利】每位公民额外产出 +0.16 知识/s；【弊】税收资金 -30%、伐木与采石 -10%。',
+      en: '[+] +0.16 Knowledge/s per citizen; [-] -30% tax revenue, -10% wood & stone extraction.',
     },
     category: 'civic',
     minEra: 'tribal',
@@ -42,8 +42,8 @@ export const POLICIES: Record<PolicyId, PolicyDef> = {
     id: 'frontier_charter',
     name: { zh: '边疆拓荒宪章', en: 'Frontier Charter' },
     desc: {
-      zh: '5×5 领土勘探与占领费用 -30%，每占领 1 格领土额外提供 +1.5% 全局产速！',
-      en: '-30% Frontier scout/claim cost, and +1.5% global output per claimed tile!',
+      zh: '【利】5×5 领土探索与占领费用 -30%，每格领土 +1% 全产；【弊】全局知识产速 -12%。',
+      en: '[+] -30% Frontier scout/claim cost & +1% global/tile; [-] -12% Knowledge rate.',
     },
     category: 'economy',
     minEra: 'tribal',
@@ -54,8 +54,8 @@ export const POLICIES: Record<PolicyId, PolicyDef> = {
     id: 'conscription_act',
     name: { zh: '战时征发令', en: 'Wartime Conscription' },
     desc: {
-      zh: '士气 -6%，但军队战力 +35%、士兵训练速度 +50%、清剿与掠夺收益 +30%。',
-      en: '-6% Morale; +35% Army rating, +50% training speed, +30% raid & beast loot.',
+      zh: '【利】军队战力 +35%、训练 +40%、清剿与掠夺收益 +25%；【弊】士气 -10%、人口增长 -25%。',
+      en: '[+] +35% Army, +40% training, +25% loot; [-] -10% Morale, -25% pop growth.',
     },
     category: 'military',
     minEra: 'bronze',
@@ -66,8 +66,8 @@ export const POLICIES: Record<PolicyId, PolicyDef> = {
     id: 'ecological_harmony',
     name: { zh: '自然共生法典', en: 'Ecological Harmony' },
     desc: {
-      zh: '食物 +30%、基因原液 +35%、士气 +8%；重工业炼钢与工厂 -8%。',
-      en: '+30% Food, +35% Mutagen, +8% Morale; -8% heavy industry.',
+      zh: '【利】食物 +25%、基因原液 +25%、士气 +6%；【弊】冶炼/炼钢与工厂产出 -15%。',
+      en: '[+] +25% Food, +25% Mutagen, +6% Morale; [-] -15% smelting & factory output.',
     },
     category: 'evolution',
     minEra: 'tribal',
@@ -78,8 +78,8 @@ export const POLICIES: Record<PolicyId, PolicyDef> = {
     id: 'artisan_guild',
     name: { zh: '大工匠行会特许', en: 'Artisan Guild Charter' },
     desc: {
-      zh: '工匠自动打造速度 +55%，手工合成产出 +30%。',
-      en: '+55% Artisan passive crafting rate and +30% manual crafting yield.',
+      zh: '【利】工艺转化率 +22%、工匠速度 +35%；【弊】原始伐木与采石产速 -10%。',
+      en: '[+] +22% Craft Efficiency & +35% Artisan speed; [-] -10% raw Lumber & Stone.',
     },
     category: 'economy',
     minEra: 'bronze',
@@ -90,8 +90,8 @@ export const POLICIES: Record<PolicyId, PolicyDef> = {
     id: 'central_granaries',
     name: { zh: '国家储备统筹法', en: 'Central Reserve Act' },
     desc: {
-      zh: '所有资源仓储上限 +25%，建筑成本递增 -0.004。',
-      en: '+25% global storage caps and -0.004 building Cost Creep.',
+      zh: '【利】所有仓储上限 +22%、建筑成本递增 -0.004；【弊】税收资金 -10%、士气 -4%。',
+      en: '[+] +22% global storage caps, -0.004 Cost Creep; [-] -10% Taxes, -4% Morale.',
     },
     category: 'economy',
     minEra: 'bronze',
@@ -102,8 +102,8 @@ export const POLICIES: Record<PolicyId, PolicyDef> = {
     id: 'mercantile_guild',
     name: { zh: '重商航海条例', en: 'Mercantile Charter' },
     desc: {
-      zh: '自动贸易路线 +2，全资金收入 +30%，贸易吞吐效率 +20%。',
-      en: '+2 Trade Routes, +30% Funds income, and +20% trade throughput.',
+      zh: '【利】自动贸易路线 +2、资金收入 +25%、贸易量 +20%；【弊】军队战力 -12%。',
+      en: '[+] +2 Trade Routes, +25% Funds, +20% trade volume; [-] -12% Army rating.',
     },
     category: 'economy',
     minEra: 'iron',
@@ -114,8 +114,8 @@ export const POLICIES: Record<PolicyId, PolicyDef> = {
     id: 'bread_and_circuses',
     name: { zh: '面包与大竞技场', en: 'Bread & Circuses' },
     desc: {
-      zh: '士气 +15%、士气上限 +12%，但公民食物消耗 +15%。',
-      en: '+15% Morale & +12% Morale cap at +15% citizen Food consumption.',
+      zh: '【利】士气 +14%、士气上限 +10%（强效缓解人口拥挤）；【弊】公民粮食消耗 +22%。',
+      en: '[+] +14% Morale & +10% Morale cap; [-] +22% citizen Food upkeep (watch Winter!).',
     },
     category: 'civic',
     minEra: 'iron',
@@ -126,8 +126,8 @@ export const POLICIES: Record<PolicyId, PolicyDef> = {
     id: 'wonder_patronage',
     name: { zh: '皇家奇观赞助', en: 'Royal Wonder Patronage' },
     desc: {
-      zh: '世界奇观建造成本 -20%，且每建成 1 座奇观永久赋予本局 +7% 全局产能！',
-      en: '-20% World Wonder cost, plus +7% global production per built Wonder!',
+      zh: '【利】世界奇观成本 -18%、每座已建奇观 +5% 全产；【弊】税收资金 -15%。',
+      en: '[+] -18% Wonder costs & +5% global per built Wonder; [-] -15% tax revenue.',
     },
     category: 'civic',
     minEra: 'bronze',
@@ -138,8 +138,8 @@ export const POLICIES: Record<PolicyId, PolicyDef> = {
     id: 'eugenics_program',
     name: { zh: '定向血脉催化', en: 'Directed Evolution' },
     desc: {
-      zh: '基因原液产速 +50%，血脉突变消耗 -20%，每激活 1 项突变全局产能 +3%！',
-      en: '+50% Mutagen rate, -20% Mutation cost, and +3% global output per active Mutation!',
+      zh: '【利】基因原液 +35%、突变消耗 -18%、每项突变 +2.5% 全产；【弊】士气 -6%、食物消耗 +10%。',
+      en: '[+] +35% Mutagen, -18% Mutation cost, +2.5%/mutation; [-] -6% Morale, +10% Food upkeep.',
     },
     category: 'evolution',
     minEra: 'iron',
@@ -150,8 +150,8 @@ export const POLICIES: Record<PolicyId, PolicyDef> = {
     id: 'overclock_furnace',
     name: { zh: '超频高炉协议', en: 'Overclocked Furnaces' },
     desc: {
-      zh: '冶炼厂炼钢、铝精炼与制造厂产出 +45%，但高炉与电厂燃料消耗 +30%。',
-      en: '+45% Steel, Aluminium & Factory output; +30% fuel consumption.',
+      zh: '【利】高炉炼钢、铝精炼与工厂产出 +35%；【弊】燃料消耗 +45%、士气 -8%。',
+      en: '[+] +35% Steel, Aluminium & Factory output; [-] +45% fuel burn, -8% Morale.',
     },
     category: 'economy',
     minEra: 'industrial',
@@ -162,8 +162,8 @@ export const POLICIES: Record<PolicyId, PolicyDef> = {
     id: 'total_mobilization',
     name: { zh: '工业总动员', en: 'Total Mobilization' },
     desc: {
-      zh: '电网总发电 +20%，所有矿业与工厂产速 +28%，但士气 -8%。',
-      en: '+20% Power Grid generation and +28% mining/factory output; -8% Morale.',
+      zh: '【利】电网发电 +20%、矿业与工厂产速 +25%；【弊】士气 -12%、知识产速 -15%。',
+      en: '[+] +20% Power generation & +25% mining/factories; [-] -12% Morale, -15% Science.',
     },
     category: 'military',
     minEra: 'industrial',

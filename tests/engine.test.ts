@@ -3,6 +3,7 @@ import { BUILDING_ORDER, BUILDINGS } from '../src/data/buildings'
 import { DILEMMAS } from '../src/data/dilemmas'
 import { TECH_ORDER } from '../src/data/tech'
 import {
+  adjustBuildingPowerOff,
   allocateCrate,
   assignJob,
   buildTileOutpost,
@@ -39,6 +40,7 @@ import {
   evaluateCost,
   getBuildingCost,
   getEvolutionCost,
+  getMutationCost,
   getTechCost,
 } from '../src/engine/economy'
 import { deserializeSave, serializeSave } from '../src/engine/save'
@@ -76,10 +78,10 @@ function fastEvolveToSpecies(state: GameState, species: SpeciesId): void {
     salamander: 'lineage_salamander',
   }
 
-  // Buy enough membranes & nuclei to hold 220+ DNA
-  for (let i = 0; i < 4; i++) {
-    state.run.resources.rna = 500
-    state.run.resources.dna = 500
+  // Buy enough membranes & nuclei to hold 300+ DNA
+  for (let i = 0; i < 6; i++) {
+    state.run.resources.rna = 900
+    state.run.resources.dna = 900
     buyEvolutionUpgrade(state, 'membrane')
     buyEvolutionUpgrade(state, 'organelles')
     buyEvolutionUpgrade(state, 'nucleus')
@@ -112,24 +114,25 @@ describe('Genesis Evolve Simulation Engine', () => {
     const state = createInitialGameState(1000)
     const rng = seededRng(1)
 
-    // Gather RNA manually to afford first Membrane and Organelle
-    for (let i = 0; i < 12; i++) gatherRna(state)
-    expect(state.run.resources.rna).toBe(24)
+    // Gather RNA manually (+1 per click) to afford first Membrane (15) and Organelle (24)
+    for (let i = 0; i < 39; i++) gatherRna(state)
+    expect(state.run.resources.rna).toBe(39)
 
     expect(buyEvolutionUpgrade(state, 'membrane').ok).toBe(true)
     expect(buyEvolutionUpgrade(state, 'organelles').ok).toBe(true)
 
-    // Tick 15 seconds: organelles generate RNA passively
-    for (let i = 0; i < 60; i++) stepSimulation(state, 0.25, rng)
-    expect(state.run.resources.rna).toBeGreaterThan(30)
+    // Tick 60 seconds: 1 organelle (+0.85/s) generates >50 RNA passively
+    for (let i = 0; i < 120; i++) stepSimulation(state, 0.5, rng)
+    expect(state.run.resources.rna).toBeGreaterThan(45)
 
-    // Transcribe DNA manually, let organelles replenish RNA, then buy first Nucleus
-    for (let i = 0; i < 9; i++) transcribeDna(state)
-    expect(state.run.resources.dna).toBeGreaterThanOrEqual(8)
-    for (let i = 0; i < 20; i++) stepSimulation(state, 0.25, rng)
+    // Transcribe DNA manually (3 RNA -> 1 DNA), let organelle replenish RNA, then buy first Nucleus (48 RNA, 12 DNA)
+    for (let i = 0; i < 12; i++) transcribeDna(state)
+    expect(state.run.resources.dna).toBe(12)
+    for (let i = 0; i < 120; i++) stepSimulation(state, 0.5, rng)
     expect(buyEvolutionUpgrade(state, 'nucleus').ok).toBe(true)
 
-    // Build more organelles & nuclei, then tick to verify passive DNA production
+    // Build a second organelle so RNA stays positive, then verify passive DNA production
+    for (let i = 0; i < 80; i++) stepSimulation(state, 0.5, rng)
     const beforeDna = state.run.resources.dna
     for (let i = 0; i < 40; i++) stepSimulation(state, 0.25, rng)
     expect(state.run.resources.dna).toBeGreaterThan(beforeDna)
@@ -144,7 +147,7 @@ describe('Genesis Evolve Simulation Engine', () => {
     expect(dryadDer.resources.plywood.disabled).toBe(true)
     const dryadHouseCost = getBuildingCost(dryad, 'basic_housing')
     expect(dryadHouseCost.lumber).toBeUndefined()
-    expect(dryadHouseCost.stone).toBeGreaterThan(20)
+    expect(dryadHouseCost.stone).toBeGreaterThan(40)
     expect(dryad.run.smelter.fuel).toBe('coal')
 
     // 2. Feline: Carnivore (no farmers, idle citizens hunt, food spoils, smokehouse helps)
@@ -153,19 +156,19 @@ describe('Genesis Evolve Simulation Engine', () => {
     const felDer1 = computeDerived(feline)
     expect(felDer1.jobMax.farmer).toBe(0)
     expect(felDer1.resources.food.grossIncome).toBeGreaterThan(2)
-    feline.run.resources.food = 200
+    feline.run.resources.food = 180
     const spoilBefore = computeDerived(feline).resources.food.grossConsume
     feline.run.buildings.smokehouse = 3
     const spoilAfter = computeDerived(feline).resources.food.grossConsume
     expect(spoilAfter).toBeLessThan(spoilBefore)
 
-    // 3. Mycelian: Detritivore (passive food from Compost Heaps, zero farmers)
+    // 3. Mycelian: Detritivore (passive food from Compost Heaps, zero farmers, winter-safe)
     const myc = createInitialGameState(1000)
     fastEvolveToSpecies(myc, 'mycelian')
     expect(computeDerived(myc).jobMax.farmer).toBe(0)
     const foodBase = computeDerived(myc).resources.food.grossIncome
     myc.run.buildings.compost_heap = 2
-    expect(computeDerived(myc).resources.food.grossIncome).toBeGreaterThan(foodBase + 4)
+    expect(computeDerived(myc).resources.food.grossIncome).toBeGreaterThan(foodBase + 2.8)
 
     // 4. Avian: No Cement, Brick crafted from Stone only, Hollow Bones lowers cap -10%
     const avian = createInitialGameState(1000)
@@ -189,7 +192,7 @@ describe('Genesis Evolve Simulation Engine', () => {
     sal.run.resources.lumber = 0 // ZERO lumber!
     setSmelterIronRatio(sal, 0)
     const salDer = computeDerived(sal)
-    expect(salDer.resources.steel.rate).toBeGreaterThan(0.5)
+    expect(salDer.resources.steel.rate).toBeGreaterThan(0.4)
     expect(salDer.resources.coal.grossConsume).toBe(0)
   })
 
@@ -219,8 +222,10 @@ describe('Genesis Evolve Simulation Engine', () => {
   it('processes Build/Tech Queue automatically and calculates accurate ETA', () => {
     const state = createInitialGameState(1000)
     fastEvolveToSpecies(state, 'human')
+    state.run.resources.food = 180
     state.run.resources.lumber = 0
     state.run.resources.stone = 0
+    state.run.jobs.farmer = 0
     state.run.jobs.lumberjack = 1
     state.run.jobs.quarry_worker = 1
 
@@ -231,9 +236,9 @@ describe('Genesis Evolve Simulation Engine', () => {
     expect(check.blockedByCap).toBe(false)
     expect(check.maxEtaSeconds).toBeGreaterThan(0)
 
-    // Advance enough simulation time for workers to gather resources and auto-build
+    // Advance enough simulation time (~90s) for workers to gather 45 lumber & 28 stone and auto-build
     const rng = seededRng(7)
-    for (let i = 0; i < 120; i++) stepSimulation(state, 0.5, rng)
+    for (let i = 0; i < 200; i++) stepSimulation(state, 0.5, rng)
 
     expect(state.run.buildings.basic_housing).toBe(1)
     expect(state.run.queue.length).toBe(0)
@@ -248,16 +253,16 @@ describe('Genesis Evolve Simulation Engine', () => {
     state.run.techs.containerization = true
     state.run.techs.governance = true
 
-    // Crates boost storage cap dynamically
+    // Crates boost storage cap dynamically (+140 stone per crate)
     state.run.cratesOwned = 2
     const stoneCapBefore = computeDerived(state).resources.stone.cap
     expect(allocateCrate(state, 'stone', 2).ok).toBe(true)
-    expect(computeDerived(state).resources.stone.cap).toBeGreaterThan(stoneCapBefore + 300)
+    expect(computeDerived(state).resources.stone.cap).toBe(stoneCapBefore + 280)
 
     // Market buy & sell
     state.run.resources.money = 500
     expect(marketTrade(state, 'stone', 'buy', 10).ok).toBe(true)
-    expect(state.run.resources.stone).toBeGreaterThan(25)
+    expect(state.run.resources.stone).toBeGreaterThan(20)
 
     // Tax & Government
     setTaxRate(state, 10)
@@ -324,7 +329,7 @@ describe('Genesis Evolve Simulation Engine', () => {
       factory: 3,
       uranium_mine: 3,
       library: 5,
-      university: 6,
+      university: 7,
       wardenclyffe: 6,
       biolab: 4,
       amphitheatre: 4,
@@ -527,11 +532,14 @@ describe('Genesis Evolve Simulation Engine', () => {
       (t) => t.status === 'revealed' && t.terrain !== 'beast_lair'
     )!
     expect(revealedTile).toBeDefined()
-    const popBefore = computeDerived(state).popCap
+    const claimedBefore = computeDerived(state).frontier.claimedCount
     expect(claimFrontierTile(state, revealedTile.x, revealedTile.y).ok).toBe(true)
-    expect(computeDerived(state).popCap).toBeGreaterThan(popBefore)
+    const afterClaim = computeDerived(state)
+    expect(afterClaim.frontier.claimedCount).toBe(claimedBefore + 1)
+    expect(afterClaim.frontierUpkeepFood).toBeGreaterThan(0)
 
     // Build Outpost on that claimed tile
+    state.run.resources.wrought_iron = 100
     expect(buildTileOutpost(state, revealedTile.x, revealedTile.y).ok).toBe(true)
     expect(revealedTile.status).toBe('improved')
 
@@ -629,11 +637,166 @@ describe('Genesis Evolve Simulation Engine', () => {
     state.run.resources.mutagen = 250
     expect(evolveMutation(state, 'splice_forge_breath').ok).toBe(true)
     expect(computeDerived(state).activeTraits).toContain('forge_breath')
-    expect(computeDerived(state).resources.steel.rate).toBeGreaterThan(0.5)
+    expect(computeDerived(state).resources.steel.rate).toBeGreaterThan(0.4)
 
     // Thermal Homeostasis boosts all output and protects against weather
     const multBefore = computeDerived(state).globalMultiplier
     expect(evolveMutation(state, 'thermal_homeostasis').ok).toBe(true)
     expect(computeDerived(state).globalMultiplier).toBeGreaterThan(multBefore)
   })
+
+  it('enforces harsh Winter -60% farming drop and kills citizens after 20s starvation while preserving job sum', () => {
+    const state = createInitialGameState(5050)
+    fastEvolveToSpecies(state, 'human')
+    state.run.buildings.basic_housing = 3
+    state.run.population = 6
+    state.run.jobs.farmer = 2
+    state.run.jobs.lumberjack = 3
+    state.run.jobs.quarry_worker = 1
+    state.run.jobs.unemployed = 0
+    state.run.calendar.season = 'spring'
+    state.run.calendar.weather = 'sunny'
+    state.run.resources.food = 100
+
+    const springFood = computeDerived(state).resources.food.grossIncome
+    state.run.calendar.season = 'winter'
+    state.run.calendar.weather = 'cloudy'
+    const winterDer = computeDerived(state)
+    const winterFood = winterDer.resources.food.grossIncome
+    // Winter (0.40) vs Spring (1.35) is a massive drop (~70% less than Spring, -60% from base)
+    expect(winterFood).toBeLessThan(springFood * 0.35)
+    expect(winterDer.winterFoodNet).toBeLessThan(0)
+
+    // Empty food completely and tick 22 seconds -> 1 citizen starves safely!
+    state.run.resources.food = 0
+    const rng = seededRng(11)
+    for (let i = 0; i < 44; i++) stepSimulation(state, 0.5, rng)
+
+    expect(state.run.population).toBe(5)
+    const jobSum = Object.values(state.run.jobs).reduce((a, v) => a + (v ?? 0), 0)
+    expect(jobSum).toBe(state.run.population)
+    // Non-farmer worker removed first, farmers preserved!
+    expect(state.run.jobs.farmer).toBe(2)
+
+    // Ursine hibernation is immune to winter starvation
+    const bear = createInitialGameState(5051)
+    fastEvolveToSpecies(bear, 'ursine')
+    bear.run.population = 5
+    bear.run.jobs.farmer = 1
+    bear.run.jobs.lumberjack = 4
+    bear.run.calendar.season = 'winter'
+    bear.run.resources.food = 0
+    for (let i = 0; i < 50; i++) stepSimulation(bear, 0.5, rng)
+    expect(bear.run.population).toBe(5)
+  })
+
+  it('applies Kittens-style Crowding morale penalty (>4 pop) and multiplicative Amphitheatre mitigation', () => {
+    const state = createInitialGameState(6060)
+    fastEvolveToSpecies(state, 'human')
+    state.run.resources.food = 150
+    state.run.population = 4
+    expect(computeDerived(state).crowdingPenalty).toBe(0)
+
+    // Growing to 14 pop adds (14 - 4) * 3 = 30% crowding penalty
+    state.run.population = 14
+    const crowded = computeDerived(state)
+    expect(crowded.crowdingPenalty).toBeCloseTo(30, 1)
+    expect(crowded.morale.current).toBeLessThan(75)
+
+    // 4 Amphitheatres reduce crowding multiplicatively by 0.85^4 (~47.8% reduction!)
+    state.run.buildings.amphitheatre = 4
+    const mitigated = computeDerived(state)
+    expect(mitigated.crowdingPenalty).toBeCloseTo(30 * Math.pow(0.85, 4), 1)
+    expect(mitigated.morale.current).toBeGreaterThan(crowded.morale.current + 20)
+  })
+
+  it('makes Artisans consume real raw inputs, pause below 5% safety floor, and scale with Foundry craftRatio', () => {
+    const state = createInitialGameState(7070)
+    fastEvolveToSpecies(state, 'human')
+    state.run.techs.foundry_tech = true
+    state.run.buildings.foundry = 2
+    state.run.population = 6
+    state.run.jobs.farmer = 2
+    state.run.jobs.lumberjack = 2
+    state.run.jobs.artisan = 2
+    state.run.artisanWeights = { plywood: 10, brick: 0, wrought_iron: 0, sheet_metal: 0 }
+
+    // With ample Lumber stock, Artisans consume real Lumber and output Plywood scaled by craftRatio
+    state.run.resources.lumber = 100
+    const derActive = computeDerived(state)
+    expect(derActive.craftRatio).toBeCloseTo(1.24, 2)
+    expect(derActive.resources.lumber.grossConsume).toBeGreaterThan(1.5)
+    expect(derActive.resources.plywood.rate).toBeGreaterThan(0.05)
+
+    // Adding 2 more Foundries raises craftRatio further (+0.24)
+    state.run.buildings.foundry = 4
+    expect(computeDerived(state).craftRatio).toBeCloseTo(1.48, 2)
+
+    // When Lumber drops below 5% safety floor, Artisans pause automatically so buildings never starve!
+    state.run.resources.lumber = 4
+    const derPaused = computeDerived(state)
+    expect(derPaused.resources.lumber.grossConsume).toBe(0)
+    expect(derPaused.resources.plywood.rate).toBe(0)
+  })
+
+  it('allows toggling Smelters off to halt Lumber/Coal fuel consumption immediately', () => {
+    const state = createInitialGameState(8080)
+    fastEvolveToSpecies(state, 'human')
+    state.run.techs.metallurgy = true
+    state.run.buildings.smelter = 3
+    state.run.resources.lumber = 100
+
+    const allOn = computeDerived(state)
+    expect(allOn.resources.lumber.grossConsume).toBeCloseTo(3 * 1.6, 2)
+    expect(allOn.resources.iron.grossIncome).toBeGreaterThan(0.8)
+
+    // Shut down 2 of 3 Smelters
+    expect(adjustBuildingPowerOff(state, 'smelter', 2).ok).toBe(true)
+    const oneOn = computeDerived(state)
+    expect(oneOn.resources.lumber.grossConsume).toBeCloseTo(1.6, 2)
+
+    // Shut down final Smelter -> zero fuel burn
+    expect(adjustBuildingPowerOff(state, 'smelter', 1).ok).toBe(true)
+    const allOff = computeDerived(state)
+    expect(allOff.resources.lumber.grossConsume).toBe(0)
+    expect(allOff.resources.iron.grossIncome).toBe(0)
+  })
+
+  it('enforces 8-day Policy cooldown, real Dilemma costs, zero free Mutagen, and 1.35^n Mutation Divergence', () => {
+    const state = createInitialGameState(9090)
+    fastEvolveToSpecies(state, 'human')
+    state.run.techs.currency = true
+    state.run.resources.food = 150
+
+    // Zero passive Mutagen at civilization start!
+    expect(computeDerived(state).resources.mutagen.rate).toBe(0)
+
+    // Policy cooldown blocks rapid switching & enlightenment_act cuts tax income by 30%
+    const moneyBefore = computeDerived(state).resources.money.grossIncome
+    expect(togglePolicy(state, 'enlightenment_act').ok).toBe(true)
+    expect(state.run.policyCooldownDays).toBe(8)
+    expect(computeDerived(state).resources.money.grossIncome).toBeLessThan(moneyBefore * 0.8)
+    expect(togglePolicy(state, 'frontier_charter').ok).toBe(false)
+
+    // Advance 8 game days (8 * 4s = 32s) -> cooldown expires
+    const rng = seededRng(19)
+    for (let i = 0; i < 66; i++) stepSimulation(state, 0.5, rng)
+    expect(state.run.policyCooldownDays).toBe(0)
+    expect(togglePolicy(state, 'frontier_charter').ok).toBe(true)
+
+    // Dilemma choice with real cost fails when broke, while 0-cost fallback succeeds
+    state.run.pendingDilemma = 'ancient_obelisk'
+    state.run.resources.stone = 0
+    state.run.resources.food = 0
+    expect(resolveDilemma(state, 'extract_mutagen', rng).ok).toBe(false)
+    expect(resolveDilemma(state, 'quarry_obelisk', rng).ok).toBe(true)
+
+    // Mutation cost scales by 1.35^ownedCount (Genetic Divergence)
+    const baseMindCost = getMutationCost(state, 'synaptic_density')
+    state.run.resources.mutagen = 200
+    expect(evolveMutation(state, 'feral_senses').ok).toBe(true)
+    const afterOneCost = getMutationCost(state, 'synaptic_density')
+    expect(afterOneCost).toBe(Math.round(baseMindCost * 1.35))
+  })
 })
+

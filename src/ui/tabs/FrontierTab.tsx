@@ -87,7 +87,16 @@ export function FrontierTab({
               ? '5×5 世界大陆领土开拓（类似《文明》抢地盘与遗迹探险）'
               : '5×5 Continental Frontier Map'}
           </span>
-          <span className="mono" style={{ display: 'flex', gap: 10 }}>
+          <span className="mono" style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center' }}>
+            {derived.frontierUpkeepFood > 0 && (
+              <span style={{ color: 'var(--accent-warn)', fontSize: 12 }}>
+                {lang === 'zh' ? '边疆维护' : 'Upkeep'}: -{derived.frontierUpkeepFood.toFixed(1)}{' '}
+                {lang === 'zh' ? '粮/s' : 'Food/s'}
+                {derived.frontierUpkeepMoney > 0
+                  ? ` · -${derived.frontierUpkeepMoney.toFixed(1)}$/s`
+                  : ''}
+              </span>
+            )}
             <span>
               {lang === 'zh' ? '已占领' : 'Claimed'}:{' '}
               <strong className="big-num">{derived.frontier.claimedCount}/25</strong>

@@ -1,6 +1,6 @@
 import { SPECIES } from '../../data/species'
 import type { DerivedSnapshot, GameState, ThemeId } from '../../engine/types'
-import { formatDuration, formatNum } from '../../i18n/format'
+import { formatDuration, formatNum, formatRate } from '../../i18n/format'
 import { ERA_LABELS, SEASON_LABELS, THEME_LABELS, UI, WEATHER_LABELS } from '../../i18n/ui'
 
 interface TopBarProps {
@@ -34,6 +34,8 @@ export function TopBar({
   const cal = run.calendar
   const hasBank = settings.acceleratedTimeSeconds >= 1
   const canPrestige = derived.canTriggerMad || derived.canTriggerAscension
+  const isStarving = run.stage === 'civilization' && run.starvationSeconds > 0.05
+  const winterUnsafe = run.stage === 'civilization' && derived.winterFoodNet < -0.05
 
   return (
     <header className="top-bar">
@@ -77,10 +79,47 @@ export function TopBar({
 
             <span
               className={`kpi-chip ${derived.morale.current >= 100 ? 'pos' : 'neg'}`}
-              title={`${UI.morale[lang]} ${derived.morale.current}% / ${derived.morale.cap}%`}
+              title={
+                derived.crowdingPenalty > 0.1
+                  ? `${UI.morale[lang]} ${derived.morale.current}% / ${derived.morale.cap}% (${
+                      lang === 'zh'
+                        ? `人口拥挤 -${derived.crowdingPenalty}%，建露天剧场可减免`
+                        : `Crowding -${derived.crowdingPenalty}% — build Amphitheatres`
+                    })`
+                  : `${UI.morale[lang]} ${derived.morale.current}% / ${derived.morale.cap}%`
+              }
             >
               <span className="kpi-label">{UI.morale[lang]}</span>
               <span className="kpi-val">{derived.morale.current}%</span>
+            </span>
+
+            <span
+              id="kpi-winter-food"
+              className={`kpi-chip ${isStarving ? 'neg' : winterUnsafe ? 'warn' : 'pos'}`}
+              title={
+                lang === 'zh'
+                  ? `预计严冬净粮速：${formatRate(derived.winterFoodNet)}（冬季农业 -60%，暴雪 -75%，请提前囤粮或增建农田）`
+                  : `Projected Winter Food net: ${formatRate(derived.winterFoodNet)} (Winter farming -60%, Blizzard -75%)`
+              }
+            >
+              <span className="kpi-label">
+                {isStarving
+                  ? lang === 'zh'
+                    ? '饥荒'
+                    : 'Famine'
+                  : lang === 'zh'
+                    ? '冬粮'
+                    : 'Winter'}
+              </span>
+              <span className="kpi-val">
+                {isStarving
+                  ? `${Math.max(1, Math.ceil(20 - run.starvationSeconds))}s!`
+                  : winterUnsafe
+                    ? formatRate(derived.winterFoodNet)
+                    : lang === 'zh'
+                      ? '稳'
+                      : 'OK'}
+              </span>
             </span>
 
             <span className="kpi-chip">
@@ -90,7 +129,7 @@ export function TopBar({
               </span>
             </span>
 
-            <span className="kpi-chip mutagen" title={lang === 'zh' ? '用于血脉演化工坊' : 'Spent in Bloodline Lab'}>
+            <span className="kpi-chip mutagen" title={lang === 'zh' ? '用于血脉演化工坊（零自然产出，靠基因泉眼/兽巢/实验室获取）' : 'Spent in Bloodline Lab (0 passive drift; harvest from Frontier & Bio Labs)'}>
               <span className="kpi-label">{UI.mutagen[lang]}</span>
               <span className="kpi-val">{formatNum(run.resources.mutagen, 0)}</span>
             </span>

@@ -464,6 +464,7 @@ export interface RunState {
 
   population: number
   popProgress: number
+  starvationSeconds: number
   jobs: Record<JobId, number>
   defaultJob: JobId
   artisanWeights: Record<CraftResourceId, number>
@@ -646,6 +647,11 @@ export interface DerivedSnapshot {
   wonderCount: number
   mutationCount: number
   craftBatchSize: Record<CraftResourceId, number>
+  craftRatio: number
+  crowdingPenalty: number
+  winterFoodNet: number
+  frontierUpkeepFood: number
+  frontierUpkeepMoney: number
   activeTraits: TraitId[]
   frontier: FrontierSummary
 }
