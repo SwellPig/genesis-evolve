@@ -2,6 +2,7 @@ import { GOV_ORDER, GOVERNMENTS } from '../../data/governments'
 import { getJobName, isJobAvailableForSpecies, JOB_ORDER, JOBS } from '../../data/jobs'
 import { CRAFT_RESOURCE_IDS, getResourceName } from '../../data/resources'
 import {
+  adjustBuildingPowerOff,
   assignJob,
   computeAttackPreview,
   getMercenaryCost,
@@ -163,8 +164,13 @@ export function CivicsTab({ state, derived, mutate }: CivicsTabProps) {
         <div className="panel-box">
           <div className="section-title">
             <span>{UI.artisanSection[lang]}</span>
-            <span className="mono">
-              {lang === 'zh' ? '在岗工匠' : 'Artisans'}: {run.jobs.artisan ?? 0}
+            <span className="mono" style={{ display: 'flex', gap: 10 }}>
+              <span style={{ color: 'var(--accent-primary)' }}>
+                {lang === 'zh' ? '工艺转化率' : 'Craft Ratio'} ×{derived.craftRatio.toFixed(2)}
+              </span>
+              <span>
+                {lang === 'zh' ? '在岗工匠' : 'Artisans'}: {run.jobs.artisan ?? 0}
+              </span>
             </span>
           </div>
           <div className="card-grid">
@@ -203,13 +209,36 @@ export function CivicsTab({ state, derived, mutate }: CivicsTabProps) {
         <div className="panel-box">
           <div className="section-title">
             <span>
-              {UI.smelterSection[lang]} (×{run.buildings.smelter})
+              {UI.smelterSection[lang]} (
+              {Math.max(0, (run.buildings.smelter ?? 0) - (run.buildingPoweredOff.smelter ?? 0))}/
+              {run.buildings.smelter}{' '}
+              {lang === 'zh' ? '运行' : 'Active'})
             </span>
-            {fuelFree && (
-              <span className="trait-tag mechanic">
-                {lang === 'zh' ? '龙炎吐息 · 免消耗燃料' : 'Forge Breath · Fuel-Free'}
-              </span>
-            )}
+            <span className="inline-controls">
+              {fuelFree && (
+                <span className="trait-tag mechanic">
+                  {lang === 'zh' ? '龙炎吐息 · 免消耗燃料' : 'Forge Breath · Fuel-Free'}
+                </span>
+              )}
+              <button
+                type="button"
+                className="btn btn-xs"
+                disabled={
+                  (run.buildings.smelter ?? 0) - (run.buildingPoweredOff.smelter ?? 0) <= 0
+                }
+                onClick={() => mutate((s) => adjustBuildingPowerOff(s, 'smelter', 1))}
+              >
+                −1
+              </button>
+              <button
+                type="button"
+                className="btn btn-xs"
+                disabled={(run.buildingPoweredOff.smelter ?? 0) <= 0}
+                onClick={() => mutate((s) => adjustBuildingPowerOff(s, 'smelter', -1))}
+              >
+                +1
+              </button>
+            </span>
           </div>
 
           <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>

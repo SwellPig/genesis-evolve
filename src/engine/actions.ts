@@ -1,4 +1,4 @@
-import { BUILDINGS, isBuildingAvailableForSpecies } from '../data/buildings'
+import { BUILDINGS, isBuildingAvailableForSpecies, remapCostForSpecies } from '../data/buildings'
 import { CHALLENGE_GENES, CRISPR_UPGRADES } from '../data/crispr'
 import { DILEMMA_ORDER, DILEMMAS, RELIC_ORDER, RELICS } from '../data/dilemmas'
 import { EVOLUTION_UPGRADES } from '../data/evolution'
@@ -111,7 +111,7 @@ function grantRandomUnownedRelic(
   const picked = pool[Math.floor(rng() * pool.length)]
   state.run.relics.push(picked)
   if (picked === 'chronicle_quill') {
-    state.run.eraScore += 30
+    state.run.eraScore += 25
   }
   addLog(state, 'event', {
     zh: `【圣物现世】获得珍稀文明圣物【${RELICS[picked].name.zh}】：${RELICS[picked].desc.zh}`,
@@ -148,19 +148,19 @@ export function gatherRna(state: GameState): ActionResult {
   const derived = computeDerived(state)
   const cap = derived.resources.rna.cap
   const mult = state.meta.crispr.rapid_genesis ? 2 : 1
-  const gain = 2 * mult
+  const gain = 1 * mult
   state.run.resources.rna = Math.min(cap, state.run.resources.rna + gain)
   return { ok: true }
 }
 
 export function transcribeDna(state: GameState): ActionResult {
   if (state.run.stage !== 'primordial') return { ok: false, reason: 'wrong_stage' }
-  if (state.run.resources.rna < 2) return { ok: false, reason: 'insufficient_rna' }
+  if (state.run.resources.rna < 3) return { ok: false, reason: 'insufficient_rna' }
   const derived = computeDerived(state)
   const cap = derived.resources.dna.cap
   if (state.run.resources.dna >= cap) return { ok: false, reason: 'dna_full' }
   const mult = state.meta.crispr.rapid_genesis ? 2 : 1
-  state.run.resources.rna -= 2
+  state.run.resources.rna -= 3
   state.run.resources.dna = Math.min(cap, state.run.resources.dna + 1 * mult)
   return { ok: true }
 }
@@ -212,15 +212,16 @@ function enterCivilizationStage(state: GameState): void {
   state.run.species = species
   state.run.stage = 'civilization'
   state.run.population = 2
+  state.run.starvationSeconds = 0
   state.run.eraScore = 10
 
   state.run.resources.rna = 0
   state.run.resources.dna = 0
-  state.run.resources.food = 42
-  state.run.resources.stone = species === 'dryad' ? 48 : 26
-  state.run.resources.lumber = species === 'dryad' ? 0 : 32
-  state.run.resources.knowledge = 10
-  state.run.resources.mutagen = 6
+  state.run.resources.food = 60
+  state.run.resources.stone = species === 'dryad' ? 30 : 14
+  state.run.resources.lumber = species === 'dryad' ? 0 : 20
+  state.run.resources.knowledge = 0
+  state.run.resources.mutagen = 0
 
   if (species === 'feline') {
     state.run.jobs.unemployed = 2
@@ -338,8 +339,8 @@ export function huntBeastLair(
   if (won) {
     let mutMult = 1
     if (hasTrait(state, 'pack_hunters')) mutMult += 0.35
-    if (state.run.activeDedication === 'apex_evolution') mutMult += 0.4
-    if (hasPolicy(state, 'conscription_act')) mutMult += 0.3
+    if (state.run.activeDedication === 'apex_evolution') mutMult += 0.35
+    if (hasPolicy(state, 'conscription_act')) mutMult += 0.25
 
     const mutagenGain = Math.round((24 + tile.beastStrength * 0.25) * mutMult)
     const foodGain = Math.round(65 + tile.beastStrength * 0.8)
@@ -501,11 +502,18 @@ export function selectEraDedication(state: GameState, id: DedicationId): ActionR
 
 export function togglePolicy(state: GameState, id: PolicyId): ActionResult {
   if (state.run.stage !== 'civilization') return { ok: false, reason: 'wrong_stage' }
+  if (state.run.policyCooldownDays > 0) return { ok: false, reason: 'cooldown' }
   const derived = computeDerived(state)
   const idx = state.run.activePolicies.indexOf(id)
 
   if (idx >= 0) {
     state.run.activePolicies.splice(idx, 1)
+    state.run.policyCooldownDays = 8
+    const def = POLICIES[id]
+    addLog(state, 'civic', {
+      zh: `废止国家法令：【${def.name.zh}】已撤除（法令改革冷却 8 日）。`,
+      en: `National Policy repealed: ${def.name.en} (8-day reform cooldown).`,
+    })
     return { ok: true }
   }
 
@@ -518,6 +526,7 @@ export function togglePolicy(state: GameState, id: PolicyId): ActionResult {
 
   const def = POLICIES[id]
   state.run.activePolicies.push(id)
+  state.run.policyCooldownDays = 8
   state.run.ideology.orderLiberty = clampIdeology(
     state.run.ideology.orderLiberty + def.orderLibertyShift
   )
@@ -526,8 +535,8 @@ export function togglePolicy(state: GameState, id: PolicyId): ActionResult {
   )
 
   addLog(state, 'civic', {
-    zh: `颁布国家法令：【${def.name.zh}】生效。`,
-    en: `National Policy enacted: ${def.name.en}.`,
+    zh: `颁布国家法令：【${def.name.zh}】生效（法令改革冷却 8 日）。`,
+    en: `National Policy enacted: ${def.name.en} (8-day reform cooldown).`,
   })
   return { ok: true }
 }
@@ -542,6 +551,13 @@ export function resolveDilemma(
   const def = DILEMMAS[did]
   const choice = def.choices.find((c) => c.id === choiceId)
   if (!choice) return { ok: false, reason: 'invalid_choice' }
+
+  if (choice.cost) {
+    const remappedCost = remapCostForSpecies(choice.cost, state.run.species)
+    if (!spendCost(state, remappedCost)) {
+      return { ok: false, reason: 'cannot_afford' }
+    }
+  }
 
   const derived = computeDerived(state)
 
@@ -594,7 +610,7 @@ export function resolveDilemma(
   }
 
   state.run.pendingDilemma = null
-  state.run.dilemmaCooldownSeconds = 135 + rng() * 65
+  state.run.dilemmaCooldownSeconds = 165 + rng() * 75
 
   addLog(state, 'event', {
     zh: `【裁决落定】面对「${def.title.zh}」，你选择了【${choice.label.zh}】（${choice.effectSummary.zh}）。`,
@@ -647,7 +663,7 @@ export function manualGather(
   }
   const derived = computeDerived(state)
   const cap = derived.resources[resId].cap
-  const amount = resId === 'knowledge' ? 1.5 : 3
+  const amount = resId === 'knowledge' ? 0.5 : 1
   state.run.resources[resId] = Math.min(cap, state.run.resources[resId] + amount)
   return { ok: true }
 }
@@ -1163,7 +1179,7 @@ export function launchAttack(
     const derived = computeDerived(state)
     const lootBoost =
       (hasTrait(state, 'claws') ? 1.15 : 1) *
-      (hasPolicy(state, 'conscription_act') ? 1.3 : 1)
+      (hasPolicy(state, 'conscription_act') ? 1.25 : 1)
     const modeLoot = mode === 'ambush' ? 0.65 : mode === 'raid' ? 1.15 : 1.9
     const tierScale = target.lootTier * modeLoot * lootBoost
 

@@ -110,7 +110,7 @@ export const UI = {
   manualCraft: { zh: '打造', en: 'Craft' },
   quickGather: { zh: '手动采集', en: 'Manual Gather' },
   gatherRna: { zh: '采集 RNA', en: 'Gather RNA' },
-  transcribeDna: { zh: '转录 DNA (2 RNA → 1 DNA)', en: 'Transcribe DNA (2 RNA → 1 DNA)' },
+  transcribeDna: { zh: '转录 DNA (3 RNA → 1 DNA)', en: 'Transcribe DNA (3 RNA → 1 DNA)' },
   gatherFood: { zh: '采集食物', en: 'Gather Food' },
   gatherLumber: { zh: '砍伐木材', en: 'Chop Lumber' },
   gatherStone: { zh: '采集石材', en: 'Gather Stone' },

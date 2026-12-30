@@ -269,12 +269,7 @@ export default function App() {
               <ResearchTab state={state} derived={derived} mutate={mutate} />
             )}
             {effectiveTab === 'policies' && (
-              <PoliciesTab
-                state={state}
-                derived={derived}
-                mutate={mutate}
-                onOpenDilemma={() => setDilemmaOpen(true)}
-              />
+              <PoliciesTab state={state} derived={derived} mutate={mutate} />
             )}
             {effectiveTab === 'mutations' && (
               <MutationsTab state={state} derived={derived} mutate={mutate} />
@@ -319,6 +314,7 @@ export default function App() {
       {dilemmaOpen && state.run.pendingDilemma && (
         <DilemmaModal
           state={state}
+          derived={derived}
           mutate={mutate}
           onClose={() => setDilemmaOpen(false)}
         />

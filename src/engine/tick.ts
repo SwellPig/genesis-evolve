@@ -19,8 +19,8 @@ import type {
   WeatherId,
 } from './types'
 
-export const SECONDS_PER_GAME_DAY = 5
-export const DAYS_PER_SEASON = 14
+export const SECONDS_PER_GAME_DAY = 4
+export const DAYS_PER_SEASON = 20
 const SEASONS: SeasonId[] = ['spring', 'summer', 'autumn', 'winter']
 
 function rollWeather(season: SeasonId, rng: () => number): WeatherId {
@@ -194,7 +194,52 @@ export function stepSimulation(
       }
     }
 
-    // Population growth
+    // Population growth OR prolonged famine starvation!
+    const immuneFamine =
+      hasTrait(state, 'hibernation') &&
+      (cal.season === 'winter' || cal.weather === 'blizzard')
+    if (
+      state.run.resources.food <= 0.01 &&
+      state.run.population > 2 &&
+      !immuneFamine
+    ) {
+      state.run.starvationSeconds = (state.run.starvationSeconds ?? 0) + effectiveDt
+      if (state.run.starvationSeconds >= 20) {
+        state.run.starvationSeconds = 0
+        state.run.popProgress = 0
+        // Remove 1 citizen cleanly while keeping sum(jobs) === population
+        const jobs = state.run.jobs
+        if ((jobs.unemployed ?? 0) > 0) {
+          jobs.unemployed -= 1
+        } else {
+          // Prefer removing non-farmer workers first so starvation doesn't kill the last farmer prematurely
+          const nonFarmerJobs = (Object.keys(jobs) as (keyof typeof jobs)[]).filter(
+            (j) => j !== 'unemployed' && j !== 'farmer' && (jobs[j] ?? 0) > 0
+          )
+          const pool =
+            nonFarmerJobs.length > 0
+              ? nonFarmerJobs
+              : (Object.keys(jobs) as (keyof typeof jobs)[]).filter(
+                  (j) => j !== 'unemployed' && (jobs[j] ?? 0) > 0
+                )
+          if (pool.length > 0) {
+            pool.sort((a, b) => (jobs[b] ?? 0) - (jobs[a] ?? 0))
+            jobs[pool[0]] = Math.max(0, (jobs[pool[0]] ?? 0) - 1)
+          }
+        }
+        state.run.population = Math.max(2, state.run.population - 1)
+        addLog(state, 'event', {
+          zh: `【饥荒减员】粮仓持续见底！1 名公民因饥寒倒下（当前人口 ${state.run.population}）。请尽快增派农夫、兴建粮仓或从市场购粮！`,
+          en: `[Famine Death] Prolonged starvation claimed 1 citizen (${state.run.population} remaining). Assign farmers, build Silos, or buy Food!`,
+        })
+      }
+    } else if (state.run.resources.food > 0.5 || state.run.population <= 2 || immuneFamine) {
+      state.run.starvationSeconds = Math.max(
+        0,
+        (state.run.starvationSeconds ?? 0) - effectiveDt * 2
+      )
+    }
+
     if (derived.popGrowthPerSec > 0 && state.run.population < derived.popCap) {
       state.run.popProgress += derived.popGrowthPerSec * effectiveDt
       while (state.run.popProgress >= 1 && state.run.population < derived.popCap) {
@@ -216,7 +261,7 @@ export function stepSimulation(
       let trainRate = 0.055 * (1 + (state.run.buildings.boot_camp ?? 0) * 0.3)
       if (hasTrait(state, 'slow_training')) trainRate *= 0.85
       if (hasTrait(state, 'pack_hunters')) trainRate *= 1.25
-      if (hasPolicy(state, 'conscription_act')) trainRate *= 1.5
+      if (hasPolicy(state, 'conscription_act')) trainRate *= 1.4
       mil.trainingProgress += trainRate * effectiveDt
       while (mil.trainingProgress >= 1 && mil.soldiers < derived.maxSoldiers) {
         mil.trainingProgress -= 1

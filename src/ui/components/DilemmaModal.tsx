@@ -1,19 +1,24 @@
+import { remapCostForSpecies } from '../../data/buildings'
 import { DILEMMAS } from '../../data/dilemmas'
 import { resolveDilemma } from '../../engine/actions'
-import type { GameState } from '../../engine/types'
+import { evaluateCost } from '../../engine/economy'
+import type { DerivedSnapshot, GameState } from '../../engine/types'
 import { UI } from '../../i18n/ui'
+import { CostList } from './CostList'
 
 interface DilemmaModalProps {
   state: GameState
+  derived: DerivedSnapshot
   mutate: (fn: (s: GameState) => void) => void
   onClose: () => void
 }
 
-export function DilemmaModal({ state, mutate, onClose }: DilemmaModalProps) {
+export function DilemmaModal({ state, derived, mutate, onClose }: DilemmaModalProps) {
   const did = state.run.pendingDilemma
   if (!did) return null
   const def = DILEMMAS[did]
   const lang = state.settings.lang
+  const species = state.run.species
 
   return (
     <div
@@ -47,27 +52,49 @@ export function DilemmaModal({ state, mutate, onClose }: DilemmaModalProps) {
         </div>
 
         <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-          {def.choices.map((choice) => (
-            <div
-              key={choice.id}
-              id={`dilemma-choice-${choice.id}`}
-              className="action-card clickable affordable"
-              onClick={() => {
-                mutate((s) => resolveDilemma(s, choice.id))
-                onClose()
-              }}
-            >
-              <div className="card-head">
-                <span className="card-title">{choice.label[lang]}</span>
-                <span className="btn btn-xs btn-primary">
-                  {lang === 'zh' ? '裁决' : 'Choose'}
-                </span>
+          {def.choices.map((choice) => {
+            const remappedCost = choice.cost
+              ? remapCostForSpecies(choice.cost, species)
+              : null
+            const check = remappedCost
+              ? evaluateCost(state, derived, remappedCost)
+              : null
+            const canPick = !check || check.affordable
+
+            return (
+              <div
+                key={choice.id}
+                id={`dilemma-choice-${choice.id}`}
+                className={`action-card ${canPick ? 'clickable affordable' : 'unaffordable'}`}
+                onClick={() => {
+                  if (!canPick) return
+                  mutate((s) => resolveDilemma(s, choice.id))
+                  onClose()
+                }}
+              >
+                <div className="card-head">
+                  <span className="card-title">{choice.label[lang]}</span>
+                  <span className={`btn btn-xs ${canPick ? 'btn-primary' : ''}`}>
+                    {canPick
+                      ? lang === 'zh'
+                        ? '裁决'
+                        : 'Choose'
+                      : lang === 'zh'
+                        ? '资源不足'
+                        : 'Insufficient'}
+                  </span>
+                </div>
+                <p className="card-desc" style={{ color: 'var(--accent-primary)', fontWeight: 600 }}>
+                  {choice.effectSummary[lang]}
+                </p>
+                {check && (
+                  <div style={{ marginTop: 4 }}>
+                    <CostList check={check} species={species} lang={lang} />
+                  </div>
+                )}
               </div>
-              <p className="card-desc" style={{ color: 'var(--accent-primary)', fontWeight: 600 }}>
-                {choice.effectSummary[lang]}
-              </p>
-            </div>
-          ))}
+            )
+          })}
         </div>
       </div>
     </div>

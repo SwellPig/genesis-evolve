@@ -6,7 +6,7 @@ import {
 } from '../../data/mutations'
 import { SPECIES, TRAITS } from '../../data/species'
 import { evolveMutation } from '../../engine/actions'
-import { getMutationCost } from '../../engine/economy'
+import { getMutationCost, getMutationDivergenceMultiplier } from '../../engine/economy'
 import type { DerivedSnapshot, GameState } from '../../engine/types'
 import { formatNum, formatRate } from '../../i18n/format'
 
@@ -23,6 +23,7 @@ export function MutationsTab({ state, derived, mutate }: MutationsTabProps) {
   const species = state.run.species ? SPECIES[state.run.species] : null
   const mutagen = state.run.resources.mutagen ?? 0
   const mutRate = derived.resources.mutagen?.rate ?? 0
+  const divergenceMult = getMutationDivergenceMultiplier(state)
 
   return (
     <div>
@@ -48,18 +49,31 @@ export function MutationsTab({ state, derived, mutate }: MutationsTabProps) {
               ? `血脉演化工坊 · ${species?.name[lang] ?? ''}（${species?.formBadge[lang] ?? ''}）`
               : `Live Bloodline Lab · ${species?.name[lang] ?? ''}`}
           </div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
             <span className="kpi-chip mutagen">
               <span className="kpi-label">{lang === 'zh' ? '基因原液' : 'Mutagen'}</span>
               <span className="kpi-val">{formatNum(mutagen, 1)}</span>
             </span>
-            <span className="rate-pill pos mono">{formatRate(mutRate)}</span>
+            <span className={`rate-pill mono ${mutRate > 0.001 ? 'pos' : 'zero'}`}>
+              {formatRate(mutRate)}
+            </span>
+            <span
+              className="kpi-chip warn"
+              title={
+                lang === 'zh'
+                  ? '每已进化 1 项突变，后续所有未进化突变消耗 ×1.35，鼓励专精流派构筑！'
+                  : 'Each owned mutation multiplies future mutation costs by ×1.35—specialize your build!'
+              }
+            >
+              <span className="kpi-label">{lang === 'zh' ? '基因分歧' : 'Divergence'}</span>
+              <span className="kpi-val">×{divergenceMult.toFixed(2)}</span>
+            </span>
           </div>
         </div>
         <p className="callout-body">
           {lang === 'zh'
-            ? '演化不会在智慧觉醒后终止！通过占领【原初基因泉眼】、清剿【荒野巨兽巢穴】、考古遗迹与建设生物实验室源源不断获取基因原液，实时为你的种族叠加兽性、智识、生态甚至跨物种奇美拉基因！'
-            : 'Evolution never stops! Harvest Mutagen from Frontier Gene Springs, Beast Lair hunts, Ruins, and Bio Labs to continuously evolve beast, mind, adaptive, and cross-species Chimera traits mid-run!'}
+            ? '基因原液零自然产出！必须通过占领【基因泉眼】、清剿【巨兽巢穴】、考古遗迹、巨石阵或生物实验室获取。每多激活 1 项血脉突变，后续突变费用将乘以 ×1.35（基因分歧），请围绕当前种族瓶颈精选演化路线！'
+            : 'Zero passive Mutagen drift! Earn Mutagen via Gene Springs, Beast Lairs, Ruins, Stonehenge, or Bio Labs. Each evolved mutation raises future mutation costs by ×1.35 (Genetic Divergence)—choose a focused lineage build!'}
         </p>
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 5, marginTop: 8 }}>
           {derived.activeTraits.map((tid) => (

@@ -119,6 +119,7 @@ export function createInitialRunState(
 
     population: 0,
     popProgress: 0,
+    starvationSeconds: 0,
     jobs,
     defaultJob: 'farmer',
     artisanWeights: {

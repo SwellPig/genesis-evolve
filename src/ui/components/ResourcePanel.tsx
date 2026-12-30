@@ -70,14 +70,14 @@ export function ResourcePanel({ state, derived, mutate }: ResourcePanelProps) {
               className="btn btn-primary"
               onClick={() => mutate((s) => gatherRna(s))}
             >
-              {UI.gatherRna[lang]} (+{state.meta.crispr.rapid_genesis ? 4 : 2})
+              {UI.gatherRna[lang]} (+{state.meta.crispr.rapid_genesis ? 2 : 1})
             </button>
             <button
               type="button"
               id="btn-transcribe-dna"
               className="btn"
               disabled={
-                state.run.resources.rna < 2 ||
+                state.run.resources.rna < 3 ||
                 state.run.resources.dna >= derived.resources.dna.cap
               }
               onClick={() => mutate((s) => transcribeDna(s))}
@@ -248,6 +248,17 @@ export function ResourcePanel({ state, derived, mutate }: ResourcePanelProps) {
           <>
             <div className="panel-section-head">
               <span>{UI.craftedTitle[lang]}</span>
+              <span
+                className="mono"
+                style={{ color: 'var(--accent-primary)', fontWeight: 700, textTransform: 'none' }}
+                title={
+                  lang === 'zh'
+                    ? '由手工作坊、制造厂、法令与圣物共同提升：同等原料产出更多精炼材料！'
+                    : 'Boosted by Foundries, Factories, Policies & Relics: more crafted goods per raw input!'
+                }
+              >
+                {lang === 'zh' ? '转化率' : 'Ratio'} ×{derived.craftRatio.toFixed(2)}
+              </span>
             </div>
             <div>
               {craftIds.map((cid) => {
@@ -258,6 +269,10 @@ export function ResourcePanel({ state, derived, mutate }: ResourcePanelProps) {
                   .map(([rk, rv]) => `${getResourceName(rk as ResourceId, species, lang)} ${rv}`)
                   .join(' + ')
                 const craftable = canCraftOnce(cid)
+                const pausedByFloor =
+                  rDer.rate <= 0.0001 &&
+                  rDer.breakdown.length > 0 &&
+                  rDer.breakdown[0].value === 0
 
                 return (
                   <div key={cid} className="craft-row">
@@ -270,6 +285,15 @@ export function ResourcePanel({ state, derived, mutate }: ResourcePanelProps) {
                         {rDer.rate > 0.001 && (
                           <span className="rate-pill pos mono" style={{ minWidth: 0, padding: '1px 5px' }}>
                             {formatRate(rDer.rate)}
+                          </span>
+                        )}
+                        {pausedByFloor && (
+                          <span
+                            className="rate-pill zero mono"
+                            style={{ minWidth: 0, padding: '1px 5px', color: 'var(--accent-warn)' }}
+                            title={rDer.breakdown[0].label[lang]}
+                          >
+                            {lang === 'zh' ? '原料<5%停' : '<5% pause'}
                           </span>
                         )}
                       </div>
